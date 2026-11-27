@@ -1,634 +1,430 @@
+// KellerSS — iOS Scanner (Arabic / English)
+// Scriptable script: analyzes App Privacy Report (.ndjson) + analytics (.ips)
+
 const DEVICE_LANG = (Device.language() || "en").toLowerCase().substring(0, 2)
-const SPEECH = {
+const LANG = DEVICE_LANG === "ar" ? "ar" : "en"
+
+// ───────────────────────── Native UI strings ─────────────────────────
+const UI = {
   ar: {
-    start: "جاري التحليل، انتظر حتى ينتهي.",
-    half: "الفحص وصل إلى خمسين بالمئة. انتظر قليلا.",
-    probe: "الفحص وصل إلى تسعين بالمئة. أوشك على الانتهاء.",
-    done: "انتهى الفحص. راجع النتائج بعناية.",
-  },
-  pt: {
-    start:    "Analisando, aguarde o Checker iOS terminar",
-    half:     "Scanner em cinquenta por cento. Aguarde mais um pouco.",
-    probe:    "Scanner em noventa por cento. Aguarde mais um pouco.",
-    done:     "Checker iOS finalizado. Analise os resultados com cuidado.",
+    speak: {
+      start: "جاري التحليل، انتظر حتى ينتهي.",
+      half: "الفحص وصل إلى خمسين بالمئة. انتظر قليلا.",
+      probe: "الفحص وصل إلى تسعين بالمئة. أوشك على الانتهاء.",
+      done: "انتهى الفحص. راجع النتائج بعناية.",
+    },
+    next: "فهمت، التالي ←", cancel: "إلغاء", ok: "حسنًا", skip: "تخطي", error: "خطأ",
+    s1t: "📋 الخطوة 1 من 3 — تقرير الخصوصية",
+    s1m: "اذهب إلى:\n\nالإعدادات ← الخصوصية والأمان ← تقرير خصوصية التطبيقات\n\nمرّر لأسفل واضغط \"تشغيل تقرير خصوصية التطبيقات\"\n\nثم اضغط \"تصدير تقرير خصوصية التطبيقات\" واحفظ ملف .ndjson في أي مكان (الملفات، iCloud...).",
+    s2t: "📊 الخطوة 2 من 3 — بيانات التحليلات",
+    s2m: "اذهب إلى:\n\nالإعدادات ← الخصوصية والأمان ← التحليلات والتحسينات\n\nفعّل:\n• مشاركة تحليلات iPhone\n• مشاركة تحليلات iCloud\n• المشاركة مع المطورين\n\nثم ارجع واضغط \"بيانات التحليلات\"\nمرّر لأسفل واختر أحدث ملف يبدأ بـ\n\"xp_amp_app_usage_dnu\"\n\nافتح الملف ← أيقونة المشاركة ← حفظ في الملفات.",
+    s3t: "✅ الخطوة 3 من 3 — اختيار الملفات",
+    s3m: "اختر الآن الملفين المحفوظين.\n\nيمكنك اختيارهما بأي ترتيب — سيتم التعرف عليهما تلقائيًا.\n\n📋 App_Privacy_Report.ndjson\n📊 xp_amp_app_usage_dnu*.ips",
+    pick1: "اختيار الملف 1",
+    f2t: "الملف 2", f2m: "اختر الملف الثاني (أو تخطَّ لتحليل الأول فقط).", pick2: "اختيار الملف 2",
+    readErr: "تعذّرت قراءة الملف 1.",
+    sameT: "ملفان من نفس النوع",
+    sameNd: "يبدو أن الملفين تقرير خصوصية. اختر ملف xp_amp_app_usage_dnu*.ips كملف ثانٍ.",
+    sameIps: "يبدو أن الملفين بيانات تحليلات. اختر App_Privacy_Report.ndjson كملف أول.",
+    unkT: "ملف غير معروف",
+    unkM: "تعذّر تحديد نوع الملفات.\n\nتأكد أنك اخترت:\n• App_Privacy_Report.ndjson\n• xp_amp_app_usage_dnu*.ips",
+    missT: "تقرير الخصوصية مفقود",
+    missM: "ملف App_Privacy_Report.ndjson مطلوب.\n\nالإعدادات ← الخصوصية ← تقرير خصوصية التطبيقات ← تصدير",
+    invT: "تقرير خصوصية غير صالح",
+    invHint: "\n\nصدّره من: الإعدادات ← الخصوصية ← تقرير خصوصية التطبيقات ← تصدير",
+    vEmpty: "الملف فارغ أو بلا مدخلات صالحة.",
+    vNoNet: "لا توجد مدخلات شبكة أو وصول.\nهذا لا يبدو تقرير خصوصية تطبيقات صالحًا.",
+    vNoBundle: "لا يوجد bundleID.\nقد يكون الملف تالفًا أو معدّلًا.",
+    vNoTs: "لا يوجد طابع زمني.\nقد يكون الملف تالفًا أو معدّلًا.",
+    vBadTs: "الطوابع الزمنية خارج النطاق المتوقع.\nقد يكون الملف قد تم التلاعب به.",
+    vFewNet: "كثير من مدخلات الشبكة بلا نطاق/bundleID.\nقد يكون الملف قد تم التلاعب به.",
   },
   en: {
-    start: "Analyzing, please wait for it to finish.",
-    half:  "Scanner at fifty percent. Please wait a little longer.",
-    probe: "Scanner at ninety percent. Almost done.",
-    done:  "Check finished. Analyze the results carefully.",
-  },
-  es: {
-    start:    "Analizando, espera que Checker iOS termine.",
-    half:     "Escáner al cincuenta por ciento. Espera un poco más.",
-    probe:    "Escáner al noventa por ciento. Ya casi termina.",
-    done:     "Checker iOS finalizado. Analiza los resultados con cuidado.",
+    speak: {
+      start: "Analyzing, please wait for it to finish.",
+      half: "Scanner at fifty percent. Please wait a little longer.",
+      probe: "Scanner at ninety percent. Almost done.",
+      done: "Check finished. Analyze the results carefully.",
+    },
+    next: "Got it, next →", cancel: "Cancel", ok: "OK", skip: "Skip", error: "Error",
+    s1t: "📋 Step 1 of 3 — Privacy Report",
+    s1m: "Go to:\n\nSettings → Privacy & Security → App Privacy Report\n\nScroll to the bottom and tap\n\"Turn On App Privacy Report\"\n\nThen tap\n\"Export App Privacy Report\"\nand save the .ndjson file anywhere (Files, iCloud, etc).",
+    s2t: "📊 Step 2 of 3 — Analytics Data",
+    s2m: "Go to:\n\nSettings → Privacy & Security → Analytics & Improvements\n\nEnable:\n• Share iPhone Analytics\n• Share iCloud Analytics\n• Share with App Developers\n\nThen go back and tap\n\"Analytics Data\"\nScroll to the bottom and select the latest file starting with\n\"xp_amp_app_usage_dnu\"\n\nTap the file → Share icon → Save to Files.",
+    s3t: "✅ Step 3 of 3 — Select Files",
+    s3m: "Now select the 2 saved files.\n\nYou can select them in any order — the script detects them automatically.\n\n📋 App_Privacy_Report.ndjson\n📊 xp_amp_app_usage_dnu*.ips",
+    pick1: "Select file 1",
+    f2t: "File 2", f2m: "Select the second file (or skip to analyze only the first).", pick2: "Select file 2",
+    readErr: "Could not read file 1.",
+    sameT: "Same type files",
+    sameNd: "Both files look like App Privacy Reports. Select an xp_amp_app_usage_dnu*.ips file as the second file.",
+    sameIps: "Both files look like analytics data. Select an App_Privacy_Report.ndjson as the first file.",
+    unkT: "Unrecognized file",
+    unkM: "Could not identify the file types.\n\nMake sure you selected:\n• App_Privacy_Report.ndjson\n• xp_amp_app_usage_dnu*.ips",
+    missT: "Missing App Privacy Report",
+    missM: "The App_Privacy_Report.ndjson file is required.\n\nSettings → Privacy → App Privacy Report → Export",
+    invT: "Invalid App Privacy Report",
+    invHint: "\n\nExport it from: Settings → Privacy → App Privacy Report → Export",
+    vEmpty: "File is empty or has no valid entries.",
+    vNoNet: "No network or access entries found.\nThis does not look like a valid App Privacy Report.",
+    vNoBundle: "No bundleID found.\nThe file may be corrupted or modified.",
+    vNoTs: "No timestamp found.\nThe file may be corrupted or modified.",
+    vBadTs: "Timestamps outside the expected range.\nThe file may have been tampered with.",
+    vFewNet: "Many network entries lack domain/bundleID.\nThe file may have been tampered with.",
   },
 }
-const S = SPEECH[DEVICE_LANG] || SPEECH["en"]
+const U = UI[LANG]
 
+// ───────────────────────── Detection data ─────────────────────────
+// Hosting / VPS providers (matched as whole words, not substrings)
 const VPS_HOSTING_KEYWORDS = [
-  "hostinger", "hstgr",
-  "locaweb",
-  "kinghost",
-  "umbler",
-  "hostgator",
-  "uol host", "uolhost",
-  "bol", "bol.com.br",
-  "redehost",
-  "weblink",
-  "brasileirohost", "br.host",
-  "dialhost",
-  "serverspace",
-  "melhorhospedagem",
-  "ibrcom",
-  "masterweb",
-  "superdomínios", "superdomin",
-  "plankton", "vps.br",
-  "digitalocean",
-  "linode", "akamai",
-  "vultr",
-  "hetzner",
-  "ovh", "ovhcloud",
-  "contabo",
-  "ionos",
-  "godaddy",
-  "siteground",
-  "cloudways",
-  "amazon", "aws", "amazonaws",
-  "google cloud", "googlecloud",
-  "microsoft azure", "azure",
-  "alibaba cloud", "alibabacloud",
-  "tencent cloud", "tencentcloud",
-  "hstgr.cloud",
-  "srv.umbler",
-  "kinghost.net",
-  "locaweb.com.br",
-  "choopa", "psychz", "m247",
-  "serverius", "frantech", "buyvm",
-  "sharktech", "quadranet", "nexeon",
-  "servermania", "hostwinds", "racknerd",
-  "dedipath", "spartanhost", "cloudie",
-  "tsohost", "wavenet", "fasthosts",
-  "multacom",
-  "telus",
-  "fdcservers", "fdc servers",
-  "leaseweb",
-  "colocation america",
-  "b2 net", "b2net",
-  "path.net",
-  "datacamp",
-  "tzulo",
+  "hostinger", "hstgr", "locaweb", "kinghost", "umbler", "hostgator", "uol host", "uolhost",
+  "redehost", "brasileirohost", "dialhost", "serverspace", "melhorhospedagem", "masterweb",
+  "superdominios", "plankton", "digitalocean", "linode", "akamai", "vultr", "hetzner", "ovh",
+  "ovhcloud", "contabo", "ionos", "godaddy", "siteground", "cloudways", "amazon", "aws",
+  "amazonaws", "google cloud", "googlecloud", "microsoft azure", "azure", "alibaba cloud",
+  "alibabacloud", "tencent cloud", "tencentcloud", "choopa", "psychz", "m247", "serverius",
+  "frantech", "buyvm", "sharktech", "quadranet", "nexeon", "servermania", "hostwinds",
+  "racknerd", "dedipath", "spartanhost", "tsohost", "fasthosts", "multacom", "fdcservers",
+  "fdc servers", "leaseweb", "colocation america", "b2 net", "path.net", "datacamp", "tzulo",
   "coresite",
 ]
+const VPS_REGEXES = VPS_HOSTING_KEYWORDS.map(kw => ({
+  kw, re: new RegExp("(^|[^a-z0-9])" + kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "([^a-z0-9]|$)"),
+}))
 
 const CHEAT_PROXY_ASN = {
-  "AS35916": "Multacom Corporation (cheat proxy LA)",
+  "AS35916": "Multacom (cheat proxy LA)",
   "AS47583": "Hostinger International (cheat proxy BR)",
   "AS60781": "LeaseWeb Netherlands",
   "AS28753": "LeaseWeb Deutschland",
   "AS16276": "OVH SAS",
   "AS14061": "DigitalOcean",
   "AS20473": "Choopa / Vultr",
-  "AS8100":  "QuadraNet",
+  "AS8100": "QuadraNet",
   "AS40065": "Cnservers / FDC Servers",
   "AS53667": "FranTech Solutions",
   "AS395954": "Leaseweb USA",
-  "AS13335": "Cloudflare (CDN/Proxy — comum em cheats)",
+  "AS13335": "Cloudflare (CDN/Proxy)",
   "AS209": "CenturyLink / Lumen",
   "AS7203": "Sharktech",
 }
 
 const RDNS_HOSTING_PATTERNS = [
-  "hstgr.cloud",
-  "staticip",
-  "srv.",
-  "vps.",
-  "cloud.",
-  "host.",
-  "server.",
-  "dedicated.",
-  ".kinghost.net",
-  ".locaweb.com.br",
-  ".umbler.net",
-  ".hostgator.com.br",
-  ".digitalocean.com",
-  ".vultr.com",
-  ".linode.com",
-  ".hetzner.com",
-  ".contabo.net",
+  "hstgr.cloud", "staticip", "srv.", "vps.", "cloud.", "host.", "server.", "dedicated.",
+  ".kinghost.net", ".locaweb.com.br", ".umbler.net", ".hostgator.com.br",
+  ".digitalocean.com", ".vultr.com", ".linode.com", ".hetzner.com", ".contabo.net",
 ]
 
-const CHEAT_APPS = {
-  "com.touchingapp.potatsolite":      "PotatsoLite — proxy iOS (mitmproxy cheat)",
-  "com.touchingapp.potatso":          "Potatso — proxy iOS",
-  "com.monite.proxyff":               "ProxyFF — proxy iOS (cheat confirmado)",
-  "com.nssurge.inc.surge-ios":        "Surge — proxy/MITM iOS",
-  "com.luo.quantumultx":              "Quantumult X — proxy iOS",
-  "group.com.luo.quantumult":         "Quantumult — proxy iOS",
-  "com.shadowrocket.Shadowrocket":    "Shadowrocket — proxy iOS",
-  "com.liguangming.Shadowrocket":     "Shadowrocket (alt) — proxy iOS",
-  "com.github.shadowsocks":           "Shadowsocks",
-  "com.netease.trojan":               "Trojan proxy",
-  "com.hiddify.app":                  "Hiddify — proxy",
-  "com.karing.app":                   "Karing — proxy",
-  "com.metacubex.ClashX":             "ClashX — proxy",
-  "com.ssrss.Ssrss":                  "SSR iOS proxy",
-  "com.adguard.ios.AdguardPro":       "AdGuard Pro (proxy MITM)",
-  "com.privateinternetaccess.ios":    "PIA VPN",
-  "com.anonymousiphone.detoxme":      "Detox — proxy iOS",
-  "com.futureland.vpnmaster":         "VPN Master",
-  "com.cloudflare.1dot1dot1dot1":     "Cloudflare 1.1.1.1 (WARP proxy)",
-  "com.opa334.dopamine":              "Dopamine — Jailbreak",
-  "org.coolstar.sileo":               "Sileo — package manager JB",
-  "org.coolstar.odyssey":             "Odyssey — Jailbreak",
-  "com.electrateam.unc0ver":          "unc0ver — Jailbreak",
-  "com.tihmstar.checkra1n":           "checkra1n — Jailbreak",
-  "org.taurine.jailbreak":            "Taurine — Jailbreak",
-  "xyz.palera1n.palera1n":            "palera1n — Jailbreak",
-  "com.opa334.TrollStore":            "TrollStore — sideload sem JB",
-  "com.opa334.TrollStoreHelper":      "TrollStoreHelper",
-  "com.opa334.trolldecrypt":          "TrollDecrypt — decifrar IPAs",
-  "com.opa334.trollfools":            "TrollFools — injetor de tweaks",
-  "xyz.willy.Zebra":                  "Zebra — package manager JB",
-  "com.cydia.Cydia":                  "Cydia — package manager JB",
-  "com.rileytestut.AltStore":         "AltStore — sideload",
-  "com.altstore.altstoreclassic":     "AltStore Classic — sideload",
-  "com.sideloadly.sideloadly":        "Sideloadly — sideload",
-  "com.esign.ios":                    "ESign — sideload/IPA installer",
-  "com.esign.esign":                  "ESign (alt) — sideload",
-  "com.iosgods.iosgods":              "iOSGods — cheat app store",
-  "com.gbox.pubg":                    "GBox — cheat mod pubg/ff",
-  "com.tigisoftware.Filza":           "Filza — file manager root",
-  "com.tigisoftware.FilzaFree":       "Filza Free — file manager root",
-  "app.ish.iSH":                      "iSH — shell Linux no iOS",
-  "com.septudio.SSHClientLite":       "SSH Client Lite — shell remoto",
-  "live.cclerc.geranium":             "Geranium — tweak manager JB",
-  "com.apple.dt.Xcode":               "Xcode — IDE Apple (suspeito em contexto de jogo)",
-  "com.apple.Preferences.Developer":  "Preferências de Desenvolvedor (ativas)",
-  "com.apple.developer":              "Perfil de desenvolvedor Apple",
-  "com.shpion.cleaner":               "Spion Cleaner — limpeza de rastros suspeita",
-  "com.ifunbox.ifunbox":              "iFunBox — gerenciador de arquivos iOS",
-  "com.limneos.adprivacy":            "AdPrivacy — bloqueio/manipulação de rede",
-  "com.jjcm.nomoread":                "NoMoreAd — bloqueio de rede (MITM possível)",
+// bundleId: [name, kind, ipsOnly?]
+// kinds: mitm | vpn | jb | sideload | tools | dev | other
+const APPS = {
+  "com.touchingapp.potatsolite": ["PotatsoLite", "mitm"],
+  "com.touchingapp.potatso": ["Potatso", "mitm"],
+  "com.monite.proxyff": ["ProxyFF", "mitm"],
+  "com.shadowrocket.Shadowrocket": ["Shadowrocket", "mitm"],
+  "com.liguangming.Shadowrocket": ["Shadowrocket (alt)", "mitm"],
+  "com.nssurge.inc.surge-ios": ["Surge", "vpn"],
+  "com.luo.quantumultx": ["Quantumult X", "vpn"],
+  "group.com.luo.quantumult": ["Quantumult", "vpn"],
+  "com.github.shadowsocks": ["Shadowsocks", "vpn"],
+  "com.netease.trojan": ["Trojan", "vpn"],
+  "com.hiddify.app": ["Hiddify", "vpn"],
+  "com.karing.app": ["Karing", "vpn"],
+  "com.metacubex.ClashX": ["ClashX", "vpn"],
+  "com.ssrss.Ssrss": ["SSR", "vpn"],
+  "com.adguard.ios.AdguardPro": ["AdGuard Pro", "vpn"],
+  "com.privateinternetaccess.ios": ["PIA VPN", "vpn"],
+  "com.anonymousiphone.detoxme": ["Detox", "vpn"],
+  "com.futureland.vpnmaster": ["VPN Master", "vpn"],
+  "com.cloudflare.1dot1dot1dot1": ["Cloudflare 1.1.1.1 (WARP)", "vpn"],
+  "io.nextdns.NextDNS": ["NextDNS", "vpn", true],
+  "com.opa334.dopamine": ["Dopamine", "jb"],
+  "org.coolstar.sileo": ["Sileo", "jb"],
+  "org.coolstar.odyssey": ["Odyssey", "jb"],
+  "com.electrateam.unc0ver": ["unc0ver", "jb"],
+  "com.tihmstar.checkra1n": ["checkra1n", "jb"],
+  "org.taurine.jailbreak": ["Taurine", "jb"],
+  "xyz.palera1n.palera1n": ["palera1n", "jb"],
+  "com.opa334.TrollStore": ["TrollStore", "jb"],
+  "com.opa334.TrollStoreHelper": ["TrollStoreHelper", "jb"],
+  "com.opa334.trolldecrypt": ["TrollDecrypt", "jb"],
+  "com.opa334.trollfools": ["TrollFools", "jb"],
+  "xyz.willy.Zebra": ["Zebra", "jb"],
+  "com.cydia.Cydia": ["Cydia", "jb"],
+  "live.cclerc.geranium": ["Geranium", "jb"],
+  "com.rileytestut.AltStore": ["AltStore", "sideload"],
+  "com.altstore.altstoreclassic": ["AltStore Classic", "sideload"],
+  "com.sideloadly.sideloadly": ["Sideloadly", "sideload"],
+  "com.esign.ios": ["ESign", "sideload"],
+  "com.esign.esign": ["ESign (alt)", "sideload"],
+  "com.apple.TestFlight": ["TestFlight", "sideload", true],
+  "com.iosgods.iosgods": ["iOSGods", "tools"],
+  "com.gbox.pubg": ["GBox", "tools"],
+  "com.tigisoftware.Filza": ["Filza", "tools"],
+  "com.tigisoftware.FilzaFree": ["Filza Free", "tools"],
+  "app.ish.iSH": ["iSH", "tools"],
+  "com.apple.dt.Xcode": ["Xcode", "dev"],
+  "com.apple.Preferences.Developer": ["Developer settings", "dev"],
+  "com.apple.developer": ["Apple developer profile", "dev"],
+  "developer.apple.wwdc-Release": ["Apple Developer app", "dev", true],
+  "com.septudio.SSHClientLite": ["SSH Client Lite", "other"],
+  "com.shpion.cleaner": ["Spion Cleaner", "other"],
+  "com.ifunbox.ifunbox": ["iFunBox", "other"],
+  "com.limneos.adprivacy": ["AdPrivacy", "other"],
+  "com.jjcm.nomoread": ["NoMoreAd", "other"],
 }
+const KIND_CATEGORY = { mitm: "critical", jb: "critical", sideload: "critical", tools: "critical", vpn: "vpn", dev: "developer", other: "warning" }
 
 const SUSPICIOUS_TLDS = [
-  ".site", ".store", ".netlify.app", ".netlify", ".xyz", ".pw",
-  ".top", ".click", ".bid", ".win", ".stream", ".download",
-  ".icu", ".gq", ".cf", ".ml", ".ga", ".tk",
-  ".monster", ".fun", ".rest", ".bar", ".lol",
+  ".site", ".store", ".netlify.app", ".xyz", ".pw", ".top", ".click", ".bid", ".win",
+  ".stream", ".download", ".icu", ".gq", ".cf", ".ml", ".ga", ".tk", ".monster", ".fun",
+  ".rest", ".bar", ".lol",
 ]
+// Substring match in first label
+const STRONG_WORDS = ["cheat", "hack", "bypass", "mitm", "inject", "spoof", "crack", "exploit", "payload"]
+// Exact token match in first label (avoids "gateway", "forwarding", etc.)
+const WEAK_WORDS = ["proxy", "vpn", "socks", "relay", "forward", "gate", "tunnel"]
 
-const SUSPICIOUS_DOMAIN_WORDS = [
-  "proxy", "cheat", "hack", "bypass", "mitm", "inject",
-  "spoof", "crack", "exploit", "payload", "tunnel",
-  "vpn", "socks", "relay", "forward", "gate",
+const SAFE_SUFFIXES = [
+  "apple.com", "icloud.com", "mzstatic.com", "google.com", "googleapis.com", "gstatic.com",
+  "amazon.com", "microsoft.com", "akamaiedge.net", "cloudfront.net", "fastly.net", "aaplimg.com",
 ]
+const PROBE_SAFE_SUBSTR = ["apple.com", "icloud.com", "google.com", "googleapis.com", "gstatic.com",
+  "amazon.com", "microsoft.com", "iphone", "localhost", "akamai", "cloudfront", "fastly", "edgekey", "aaplimg"]
 
-const PROXY_IPA_BUNDLES = {
-  "com.spotify.client":         "Spotify",
-  "com.burbn.instagram":        "Instagram",
-  "net.whatsapp.WhatsApp":      "WhatsApp",
-  "com.google.ios.youtube":     "YouTube",
-  "com.apple.mobilesafari":     "Safari",
-  "com.facebook.Facebook":      "Facebook",
-  "com.zhiliaoapp.musically":   "TikTok",
-  "com.hammerandchisel.discord":"Discord",
-  "com.google.Gmail":           "Gmail",
-  "com.google.GoogleMobile":    "Google",
-}
-
-const IGNORED_BUNDLES = new Set([
-  "com.hammerandchisel.discord",
-  "com.zhiliaoapp.musically",
-])
+const IGNORED_BUNDLES = new Set(["com.hammerandchisel.discord", "com.zhiliaoapp.musically"])
 
 const FALSE_POSITIVE_IPS = new Set([
-  "104.29.152.79",  "104.29.152.107", "92.223.118.254",  "23.221.214.168",
-  "23.192.36.217",  "54.69.69.125",   "104.29.152.189",  "104.29.137.146",
-  "104.29.155.56",  "104.29.137.203", "104.29.155.129",  "104.29.137.125",
-  "104.29.158.97",  "104.29.152.95",  "104.29.153.53",   "104.29.159.185",
-  "104.29.157.123", "104.29.152.27",  "104.29.157.107",  "104.29.137.16",
-  "104.29.152.164", "104.29.137.53",  "104.29.135.227",  "104.29.158.139",
-  "104.29.152.157", "104.29.156.174", "104.29.156.24",   "104.29.154.91",
-  "104.29.155.27",  "104.29.156.120", "104.29.137.112",
+  "104.29.152.79", "104.29.152.107", "92.223.118.254", "23.221.214.168", "23.192.36.217",
+  "54.69.69.125", "104.29.152.189", "104.29.137.146", "104.29.155.56", "104.29.137.203",
+  "104.29.155.129", "104.29.137.125", "104.29.158.97", "104.29.152.95", "104.29.153.53",
+  "104.29.159.185", "104.29.157.123", "104.29.152.27", "104.29.157.107", "104.29.137.16",
+  "104.29.152.164", "104.29.137.53", "104.29.135.227", "104.29.158.139", "104.29.152.157",
+  "104.29.156.174", "104.29.156.24", "104.29.154.91", "104.29.155.27", "104.29.156.120",
+  "104.29.137.112",
 ])
 
 const FF_PROXY_LOGIN_DOMAINS = new Set([
-  "version.ffmax.purplevioleto.com",
-  "version.ggwhitehawk.com",
-  "loginbp.ggpolarbear.com",
-  "gin.freefiremobile.com",
-  "100067.connect.garena.com",
-  "100067.msdk.garena.com",
-  "client.us.freefiremobile.com",
-  "client.sea.freefiremobile.com",
-  "sacnetwork.ggblueshark.com",
-  "sacevent.ggblueshark.com",
+  "version.ffmax.purplevioleto.com", "version.ggwhitehawk.com", "loginbp.ggpolarbear.com",
+  "gin.freefiremobile.com", "100067.connect.garena.com", "100067.msdk.garena.com",
+  "client.us.freefiremobile.com", "client.sea.freefiremobile.com",
+  "sacnetwork.ggblueshark.com", "sacevent.ggblueshark.com",
 ])
-
 const FF_LEGIT_CALLERS = new Set(["com.dts.freefireth", "com.dts.freefiremax"])
 
 const KNOWN_CHEAT_INFRA = {
-  "46.202.145.85":      "Fatality Cheats — servidor confirmado",
-  "fatalitycheats.xyz": "Fatality Cheats — domínio oficial do cheat",
-  "anubisw.online":     "Servidor de cheat confirmado — Free Fire",
-  "api.baontq.xyz":     "API de cheat confirmado — Free Fire",
-  "version.ffmax.purplevioleto.com": "Versão modificada Free Fire MAX — cheat confirmado",
-  "version.ggwhitehawk.com":         "White Hawk cheat — servidor confirmado",
-  "loginbp.ggpolarbear.com":         "Polar Bear cheat — servidor confirmado",
+  "46.202.145.85": "Fatality Cheats — confirmed server",
+  "fatalitycheats.xyz": "Fatality Cheats — official cheat domain",
+  "anubisw.online": "Confirmed cheat server — Free Fire",
+  "api.baontq.xyz": "Confirmed cheat API — Free Fire",
+  "version.ffmax.purplevioleto.com": "Modified Free Fire MAX — confirmed cheat",
+  "version.ggwhitehawk.com": "White Hawk cheat — confirmed server",
+  "loginbp.ggpolarbear.com": "Polar Bear cheat — confirmed server",
 }
 
-async function findNdjsonFile() {
-  let path = await DocumentPicker.openFile()
-  if (!path) return null
-  return { path: path, fm: FileManager.local() }
+const IPS_KEYWORDS = [
+  "filza", "esign", "gbox", "sideload", "dopamine", "sileo", "trollstore", "trolldecrypt",
+  "trollfools", "trollhelper", "spoofer", "cleaner", "unc0ver", "checkra1n", "jailbreak",
+  "cydia", "zebra", "altstore", "iosgods", "geranium", "potatso", "shadowrocket", "surge",
+  "quantumult", "hiddify", "shadowsocks", "trojan", "karing", "proxyff", "netlify", "cheat",
+  "hack", "bypass", "inject", "tweak", "substrate", "substitute", "libhooker",
+]
+
+const FF_LOGIN_SECONDARY = {
+  "twitter.com": "tw", "api.twitter.com": "tw",
+  "oauth2.googleapis.com": "gm", "accounts.google.com": "gm", "apis.google.com": "gm",
+  "api.vk.com": "vk", "login.vk.com": "vk",
 }
 
+// ───────────────────────── Helpers ─────────────────────────
+function wait(ms) { return new Promise(resolve => Timer.schedule(ms, false, resolve)) }
+
+async function pool(items, size, fn) {
+  let out = new Array(items.length), i = 0
+  async function worker() { while (i < items.length) { let k = i++; out[k] = await fn(items[k]) } }
+  await Promise.all(Array.from({ length: Math.min(size, items.length) }, worker))
+  return out
+}
+
+function isSafeDomain(d) { return SAFE_SUFFIXES.some(s => d === s || d.endsWith("." + s)) }
+
+function domainFlag(domain) {
+  let d = (domain || "").toLowerCase()
+  if (!d || isSafeDomain(d)) return null
+  for (let tld of SUSPICIOUS_TLDS) if (d.endsWith(tld)) return { c: "tld", a: [tld] }
+  let label = d.split(".")[0]
+  for (let w of STRONG_WORDS) if (label.includes(w)) return { c: "word", a: [w] }
+  let tokens = label.split(/[^a-z0-9]+/)
+  for (let w of WEAK_WORDS) if (tokens.includes(w)) return { c: "word", a: [w] }
+  return null
+}
+
+// ───────────────────────── Parsing ─────────────────────────
 function parseNdjson(content) {
   let trimmed = content.trim()
-  if (trimmed.startsWith("[")) {
-    try { return JSON.parse(trimmed) } catch(e) {}
-  }
-  return trimmed
-    .split("\n")
-    .map(l => l.trim())
-    .filter(l => l.length > 0)
-    .map(l => { try { return JSON.parse(l) } catch(e) { return null } })
-    .filter(Boolean)
+  if (trimmed.startsWith("[")) { try { return JSON.parse(trimmed) } catch (e) {} }
+  return trimmed.split("\n").map(l => l.trim()).filter(Boolean)
+    .map(l => { try { return JSON.parse(l) } catch (e) { return null } }).filter(Boolean)
 }
 
 function parseIpsFile(content) {
   try {
-    let trimmed = content.trim()
-    let lines = trimmed.split("\n").map(l => l.trim()).filter(Boolean)
+    let lines = content.trim().split("\n").map(l => l.trim()).filter(Boolean)
     let headerLine = lines.find(l => l.startsWith("{"))
-    let dataLine   = lines.find(l => l.startsWith("["))
-    let header = null
-    try { header = headerLine ? JSON.parse(headerLine) : null } catch(e) {}
-    let entries = []
-    try { entries = dataLine ? JSON.parse(dataLine) : [] } catch(e) {}
+    let dataLine = lines.find(l => l.startsWith("["))
+    let header = null, entries = []
+    try { header = headerLine ? JSON.parse(headerLine) : null } catch (e) {}
+    try { entries = dataLine ? JSON.parse(dataLine) : [] } catch (e) {}
     return { header, entries }
-  } catch(e) {
-    return { header: null, entries: [] }
-  }
+  } catch (e) { return { header: null, entries: [] } }
 }
 
-function looksLikePrivacyReport(content) {
-  let sample = content.trim().slice(0, 500)
-  return sample.includes("networkActivity") || sample.includes("bundleID") || sample.includes("timeStamp")
+function looksLikePrivacyReport(c) {
+  let s = c.trim().slice(0, 500)
+  return s.includes("networkActivity") || s.includes("bundleID") || s.includes("timeStamp")
 }
-
-function looksLikeUsageFile(content) {
-  let sample = content.trim().slice(0, 300)
-  return sample.includes("xp_amp_app_usage") || sample.includes("roots_installed") || sample.includes("usageClientId")
-}
-
-const IPS_CHEAT_EXACT = new Set([
-  "com.touchingapp.potatsolite", "com.touchingapp.potatso",
-  "com.shadowrocket.Shadowrocket", "com.liguangming.Shadowrocket",
-  "com.monite.proxyff", "com.nssurge.inc.surge-ios",
-  "com.luo.quantumultx", "group.com.luo.quantumult",
-  "com.github.shadowsocks", "com.netease.trojan",
-  "com.hiddify.app", "com.karing.app", "com.metacubex.ClashX",
-  "com.ssrss.Ssrss", "com.adguard.ios.AdguardPro",
-  "com.privateinternetaccess.ios", "com.futureland.vpnmaster",
-  "com.cloudflare.1dot1dot1dot1",
-  "com.opa334.dopamine", "org.coolstar.sileo", "org.coolstar.odyssey",
-  "com.electrateam.unc0ver", "com.tihmstar.checkra1n",
-  "org.taurine.jailbreak", "xyz.palera1n.palera1n",
-  "com.opa334.TrollStore", "com.opa334.TrollStoreHelper",
-  "com.opa334.trolldecrypt", "com.opa334.trollfools",
-  "xyz.willy.Zebra", "com.cydia.Cydia",
-  "com.rileytestut.AltStore", "com.altstore.altstoreclassic",
-  "com.sideloadly.sideloadly", "com.esign.ios", "com.esign.esign",
-  "com.iosgods.iosgods", "com.gbox.pubg",
-  "com.tigisoftware.Filza", "com.tigisoftware.FilzaFree",
-  "app.ish.iSH", "com.septudio.SSHClientLite",
-  "live.cclerc.geranium", "com.shpion.cleaner",
-  "com.ifunbox.ifunbox", "com.limneos.adprivacy",
-  "com.apple.dt.Xcode", "com.apple.Preferences.Developer",
-  "com.apple.TestFlight",
-  "io.nextdns.NextDNS",
-  "developer.apple.wwdc-Release",
-])
-
-const IPS_CHEAT_CATEGORIES = {
-  "com.apple.TestFlight":              "critical",
-  "com.opa334.dopamine":               "critical",
-  "org.coolstar.sileo":                "critical",
-  "org.coolstar.odyssey":              "critical",
-  "com.electrateam.unc0ver":           "critical",
-  "com.tihmstar.checkra1n":            "critical",
-  "org.taurine.jailbreak":             "critical",
-  "xyz.palera1n.palera1n":             "critical",
-  "com.opa334.TrollStore":             "critical",
-  "com.opa334.TrollStoreHelper":       "critical",
-  "com.opa334.trolldecrypt":           "critical",
-  "com.opa334.trollfools":             "critical",
-  "com.rileytestut.AltStore":          "critical",
-  "com.altstore.altstoreclassic":      "critical",
-  "com.sideloadly.sideloadly":         "critical",
-  "com.esign.ios":                     "critical",
-  "com.esign.esign":                   "critical",
-  "com.iosgods.iosgods":               "critical",
-  "com.gbox.pubg":                     "critical",
-  "com.tigisoftware.Filza":            "critical",
-  "com.tigisoftware.FilzaFree":        "critical",
-  "app.ish.iSH":                       "critical",
-  "com.monite.proxyff":                "critical",
-  "com.touchingapp.potatsolite":       "critical",
-  "com.touchingapp.potatso":           "critical",
-  "com.shadowrocket.Shadowrocket":     "critical",
-  "com.liguangming.Shadowrocket":      "critical",
-  "com.cloudflare.1dot1dot1dot1":      "vpn",
-  "io.nextdns.NextDNS":                "vpn",
-  "com.privateinternetaccess.ios":     "vpn",
-  "com.futureland.vpnmaster":          "vpn",
-  "com.nssurge.inc.surge-ios":         "vpn",
-  "com.luo.quantumultx":               "vpn",
-  "group.com.luo.quantumult":          "vpn",
-  "com.github.shadowsocks":            "vpn",
-  "com.netease.trojan":                "vpn",
-  "com.hiddify.app":                   "vpn",
-  "com.karing.app":                    "vpn",
-  "com.metacubex.ClashX":              "vpn",
-  "com.ssrss.Ssrss":                   "vpn",
-  "com.adguard.ios.AdguardPro":        "vpn",
-  "com.apple.dt.Xcode":                "developer",
-  "com.apple.Preferences.Developer":   "developer",
-  "developer.apple.wwdc-Release":      "developer",
-}
-
-const IPS_CHEAT_KEYWORDS = [
-  "filza", "esign", "gbox", "sideload", "dopamine", "sileo",
-  "trollstore", "trolldecrypt", "trollfools", "trollhelper",
-  "spoofer", "cleaner", "unc0ver", "checkra1n", "jailbreak",
-  "cydia", "zebra", "altstore", "iosgods", "geranium",
-  "potatso", "shadowrocket", "surge", "quantumult", "hiddify",
-  "shadowsocks", "trojan", "karing", "proxyff",
-  "netlify", "cheat", "hack", "bypass", "inject", "tweak",
-  "substrate", "substitute", "libhooker",
-]
-
-function analyzeIps(parsed) {
-  let entries = parsed.entries || parsed || []
-  let results = []
-  let seen = new Set()
-
-  for (let e of entries) {
-    let bid = e.bundleId || ""
-    if (!bid || seen.has(bid)) continue
-    seen.add(bid)
-
-    let reason = null
-    let category = "warning"
-
-    if (IPS_CHEAT_EXACT.has(bid)) {
-      reason = CHEAT_APPS[bid] || bid
-      category = IPS_CHEAT_CATEGORIES[bid] || "warning"
-    } else {
-      let bidLower = bid.toLowerCase()
-      for (let kw of IPS_CHEAT_KEYWORDS) {
-        if (bidLower.includes(kw)) {
-          reason = "Keyword suspeita: \"" + kw + "\" no bundle ID"
-          break
-        }
-      }
-    }
-
-    if (!reason) {
-      let bidLower = bid.toLowerCase()
-      const FF_LEGIT = ["com.dts.freefireth", "com.dts.freefiremax"]
-      const FF_PREFIXES = ["com.dts.freefireth", "com.dts.freefiremax"]
-      if (!FF_LEGIT.includes(bid) && FF_PREFIXES.some(p => bidLower.startsWith(p) || (bidLower.includes("freefire") && !FF_LEGIT.includes(bid)))) {
-        reason = "Cópia suspeita do Free Fire — bundle ID modificado"
-        category = "critical"
-      }
-    }
-
-    if (reason) {
-      results.push({
-        bundleId:    bid,
-        version:     e.shortAppVersion || "?",
-        eventType:   e.eventType || "?",
-        count:       e.count || 0,
-        reason:      reason,
-        category:    category,
-      })
-    }
-  }
-
-  return results
+function looksLikeUsageFile(c) {
+  let s = c.trim().slice(0, 300)
+  return s.includes("xp_amp_app_usage") || s.includes("roots_installed") || s.includes("usageClientId")
 }
 
 function validateReport(entries) {
-  if (!entries || entries.length === 0)
-    return { ok: false, reason: "Arquivo vazio ou sem entradas válidas." }
-
-  let hasNet    = entries.some(e => e.type === "networkActivity")
+  if (!entries || entries.length === 0) return { ok: false, reason: U.vEmpty }
+  let hasNet = entries.some(e => e.type === "networkActivity")
   let hasAccess = entries.some(e => e.type === "access")
-  let hasBundleID = entries.some(e => e.bundleID || (e.accessor && e.accessor.identifier))
-  let hasTimestamp = entries.some(e => e.timeStamp)
-
-  if (!hasNet && !hasAccess)
-    return { ok: false, reason: "Nenhuma entrada de rede ou acesso encontrada.\nEste nao parece ser um App Privacy Report valido." }
-  if (!hasBundleID)
-    return { ok: false, reason: "Nenhum bundleID encontrado.\nO arquivo pode estar corrompido ou foi modificado." }
-  if (!hasTimestamp)
-    return { ok: false, reason: "Nenhum timestamp encontrado.\nO arquivo pode estar corrompido ou foi modificado." }
-
-  let timestamps = entries.map(e => e.timeStamp).filter(Boolean)
-  let valid = timestamps.filter(t => {
-    let y = parseInt(t.slice(0,4))
-    return y >= 2020 && y <= 2030
-  })
-  if (valid.length < timestamps.length * 0.5)
-    return { ok: false, reason: "Timestamps fora do intervalo esperado.\nO arquivo pode ter sido adulterado." }
-
-  let netEntries = entries.filter(e => e.type === "networkActivity")
-  let validNet = netEntries.filter(e => e.domain && e.bundleID)
-  if (netEntries.length > 0 && validNet.length < netEntries.length * 0.3)
-    return { ok: false, reason: "Muitas entradas de rede sem domain/bundleID.\nO arquivo pode ter sido manipulado." }
-
+  if (!hasNet && !hasAccess) return { ok: false, reason: U.vNoNet }
+  if (!entries.some(e => e.bundleID || (e.accessor && e.accessor.identifier))) return { ok: false, reason: U.vNoBundle }
+  if (!entries.some(e => e.timeStamp)) return { ok: false, reason: U.vNoTs }
+  let ts = entries.map(e => e.timeStamp).filter(Boolean)
+  let valid = ts.filter(t => { let y = parseInt(t.slice(0, 4)); return y >= 2020 && y <= 2030 })
+  if (valid.length < ts.length * 0.5) return { ok: false, reason: U.vBadTs }
+  let net = entries.filter(e => e.type === "networkActivity")
+  if (net.length > 0 && net.filter(e => e.domain && e.bundleID).length < net.length * 0.3) return { ok: false, reason: U.vFewNet }
   return { ok: true }
 }
 
+// ───────────────────────── Analytics (.ips) ─────────────────────────
+function isFFClone(bid) {
+  let b = bid.toLowerCase()
+  if (FF_LEGIT_CALLERS.has(bid)) return false
+  return b.startsWith("com.dts.freefire") || b.includes("freefir")
+}
+
+function analyzeIps(parsed) {
+  let results = [], seen = new Set()
+  for (let e of parsed.entries || []) {
+    let bid = e.bundleId || ""
+    if (!bid || seen.has(bid)) continue
+    seen.add(bid)
+    let reason = null, category = "warning"
+    if (APPS[bid]) {
+      reason = { c: "app", a: [APPS[bid][0], APPS[bid][1]] }
+      category = KIND_CATEGORY[APPS[bid][1]]
+    } else if (isFFClone(bid)) {
+      reason = { c: "clone", a: [] }
+      category = "critical"
+    } else if (!bid.startsWith("com.apple.")) {
+      let low = bid.toLowerCase()
+      let kw = IPS_KEYWORDS.find(k => low.includes(k))
+      if (kw) reason = { c: "kw", a: [kw] }
+    }
+    if (reason) results.push({
+      bundleId: bid, version: e.shortAppVersion || "?", eventType: e.eventType || "?",
+      count: e.count || 0, reason, category,
+    })
+  }
+  const order = { critical: 0, vpn: 1, warning: 2, developer: 3 }
+  return results.sort((a, b) => order[a.category] - order[b.category])
+}
+
+// ───────────────────────── IP lookup ─────────────────────────
 const FIELDS = "status,country,city,isp,org,hosting,proxy,query,reverse,as"
 
+// ip-api.com free tier: HTTP only, batch endpoint limited to ~15 requests/min
 async function lookupBatch(targets) {
-  try {
-    let req = new Request(`http://ip-api.com/batch?fields=${FIELDS}`)
-    req.method = "POST"
-    req.body = Data.fromString(JSON.stringify(targets))
-    req.headers = { "Content-Type": "application/json" }
-    req.timeoutInterval = 15
-    let results = await req.loadJSON()
-    if (!Array.isArray(results)) return []
-    return results
-  } catch(e) {
-    return []
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      let req = new Request("http://ip-api.com/batch?fields=" + FIELDS)
+      req.method = "POST"
+      req.body = Data.fromString(JSON.stringify(targets))
+      req.headers = { "Content-Type": "application/json" }
+      req.timeoutInterval = 15
+      let res = await req.loadJSON()
+      if (Array.isArray(res)) return res
+    } catch (e) {}
+    await wait(5000)
   }
-}
-
-function isIPv4(s) {
-  return /^(\d{1,3}\.){3}\d{1,3}$/.test(s)
-}
-
-function isIPv6(s) {
-  return s.includes(":") && !s.includes(".")
-}
-
-function isIP(s) {
-  return isIPv4(s) || isIPv6(s)
-}
-
-async function resolveHostname(domain) {
-  return domain
+  return null
 }
 
 function classifyIP(info, domain) {
-  if (!info) return { severity: null, reasons: [] }
-  let reasons = []
-  let severity = null
-  let tldFlag = false
-
-  let domLow = (domain || "").toLowerCase()
-  for (let tld of SUSPICIOUS_TLDS) {
-    if (domLow.endsWith(tld) || domLow.includes(tld + "/")) {
-      severity = "HIGH"
-      tldFlag = true
-      reasons.push(`TLD suspeito detectado: "${tld}" — padrão comum em cheats/proxies`)
-      break
-    }
-  }
-  if (!tldFlag) {
-    let parts = domLow.split(".")[0]
-    for (let word of SUSPICIOUS_DOMAIN_WORDS) {
-      if (parts.includes(word) || domLow.includes(word + ".")) {
-        severity = "HIGH"
-        tldFlag = true
-        reasons.push(`Palavra suspeita no domínio: "${word}"`)
-        break
-      }
-    }
-  }
-
-  if (info.hosting) {
-    severity = "HIGH"
-    reasons.push(`VPS/HOSTING — ISP: ${info.isp}`)
-  }
-  if (info.proxy) {
-    severity = "HIGH"
-    reasons.push("PROXY / VPN detectado")
-  }
+  let reasons = [], severity = null
+  let df = domainFlag(domain)
+  if (df) { severity = "HIGH"; reasons.push(df) }
+  if (info.hosting) { severity = "HIGH"; reasons.push({ c: "vps", a: [info.isp] }) }
+  if (info.proxy) { severity = "HIGH"; reasons.push({ c: "proxy", a: [] }) }
 
   let asn = (info.as || "").split(" ")[0].toUpperCase()
   if (CHEAT_PROXY_ASN[asn]) {
-    let isCloudflare = asn === "AS13335"
-    if (isCloudflare) {
-      let domainIsIP = /^[\d.:]+$/.test(domain || "")
-      if (domainIsIP) {
-        severity = "HIGH"
-        reasons.push(`Cloudflare acessado via IP direto — padrão de proxy cheat (${asn})`)
-      }
+    if (asn === "AS13335") {
+      if (/^[\d.:]+$/.test(domain || "")) { severity = "HIGH"; reasons.push({ c: "cfdirect", a: [asn] }) }
     } else {
-      severity = "HIGH"
-      reasons.push(`ASN de cheat proxy conhecido: ${asn} — ${CHEAT_PROXY_ASN[asn]}`)
+      severity = "HIGH"; reasons.push({ c: "asn", a: [asn, CHEAT_PROXY_ASN[asn]] })
     }
   }
 
   let rdns = (info.reverse || "").toLowerCase()
   if (rdns) {
-    for (let pattern of RDNS_HOSTING_PATTERNS) {
-      if (rdns.includes(pattern)) {
-        severity = severity || "HIGH"
-        reasons.push(`rDNS de servidor: ${info.reverse}`)
-        break
-      }
+    if (RDNS_HOSTING_PATTERNS.some(p => rdns.includes(p))) {
+      severity = severity || "HIGH"; reasons.push({ c: "rdns", a: [info.reverse] })
     }
-    if (rdns.match(/^srv\d+\.hstgr\.cloud$/)) {
-      severity = "HIGH"
-      reasons.push(`Hostinger VPS (padrao cheat proxy BR): ${info.reverse}`)
+    if (/^srv\d+\.hstgr\.cloud$/.test(rdns)) {
+      severity = "HIGH"; reasons.push({ c: "hostinger", a: [info.reverse] })
     }
   } else if (info.hosting) {
-    reasons.push("Sem rDNS (PTR) — tipico de VPS usado como proxy")
+    reasons.push({ c: "nordns", a: [] })
   }
 
-  let orgLower = ((info.org || "") + " " + (info.isp || "") + " " + (info.as || "")).toLowerCase()
-  for (let kw of VPS_HOSTING_KEYWORDS) {
-    if (orgLower.includes(kw)) {
-      severity = severity || "MEDIUM"
-      reasons.push(`Org/ISP associado a hospedagem/cheat proxy: ${kw}`)
-      break
-    }
-  }
+  let blob = ((info.org || "") + " " + (info.isp || "") + " " + (info.as || "")).toLowerCase()
+  let hit = VPS_REGEXES.find(x => x.re.test(blob))
+  if (hit) { severity = severity || "MEDIUM"; reasons.push({ c: "org", a: [hit.kw] }) }
 
   return { severity, reasons }
 }
 
 async function probeHost(domain) {
-  let safe = ["apple.com","icloud.com","google.com","googleapis.com",
-              "gstatic.com","amazon.com","microsoft.com","iphone","localhost",
-              "akamai","cloudfront","fastly","edgekey","aaplimg"]
-  if (safe.some(s => domain.toLowerCase().includes(s))) return null
-
-  let result = { status: null, banner: null, online: false, suspicious: false }
-  let headers = null
-
+  let low = domain.toLowerCase()
+  if (PROBE_SAFE_SUBSTR.some(s => low.includes(s))) return null
+  let result = { status: null, banner: null, online: false, strong: false }
+  const STRONG_BANNERS = ["mitmproxy", "squid", "haproxy", "proxy error", "bad gateway"]
   for (let scheme of ["https", "http"]) {
     try {
-      let req = new Request(`${scheme}://${domain}`)
+      let req = new Request(scheme + "://" + domain)
       req.timeoutInterval = 6
       req.allowInsecureRequest = true
       let body = await req.loadString()
-
       result.online = true
       let resp = req.response || {}
       result.status = resp.statusCode || 0
-      headers = resp.headers || {}
-
-      let serverHeader = (headers["Server"] || headers["server"] || "").toLowerCase()
-      let bodyLow = (body || "").slice(0, 600).toLowerCase()
-      let combined = serverHeader + " " + bodyLow
-
-      let suspiciousBanners = [
-        "nginx", "apache", "ubuntu", "debian", "centos", "mitmproxy",
-        "squid", "haproxy", "openresty", "caddy", "traefik",
-        "403 forbidden", "bad gateway", "bad request", "proxy error"
-      ]
-
-      if (serverHeader) {
-        result.banner = serverHeader.split("/")[0].trim()
-        result.suspicious = true
-      } else {
-        for (let b of suspiciousBanners) {
-          if (combined.includes(b)) {
-            result.banner = b
-            result.suspicious = true
-            break
-          }
-        }
-      }
-
-      let sc = result.status
-      if (sc === 403 || sc === 502 || sc === 504 || sc === 400) result.suspicious = true
-
+      let headers = resp.headers || {}
+      let server = (headers["Server"] || headers["server"] || "").toLowerCase()
+      let combined = server + " " + (body || "").slice(0, 600).toLowerCase()
+      if (server) result.banner = server.split("/")[0].trim()
+      let sb = STRONG_BANNERS.find(b => combined.includes(b))
+      if (sb) { result.banner = result.banner || sb; result.strong = true }
+      if ([400, 403, 502, 504].includes(result.status)) result.strong = true
       break
-    } catch(e) {
-      result.online = false
-    }
+    } catch (e) { result.online = false }
   }
-
   return result
 }
 
-async function analyze(entries) {
+// ───────────────────────── Main analysis ─────────────────────────
+async function analyze(entries, ipsBundles) {
   let netEntries = entries.filter(e => e.type === "networkActivity")
 
-  let domainHits = {}
-  let domainBundles = {}
+  let domainHits = {}, domainBundles = {}
   for (let e of netEntries) {
     if (IGNORED_BUNDLES.has(e.bundleID)) continue
     let d = e.domain || ""
@@ -637,2154 +433,806 @@ async function analyze(entries) {
     if (!domainBundles[d]) domainBundles[d] = new Set()
     domainBundles[d].add(e.bundleID || "?")
   }
-
-  let allDomains = Object.entries(domainHits)
-    .sort((a, b) => b[1] - a[1])
-    .map(([d]) => d)
-
-  console.log(`Total dominios unicos: ${allDomains.length}`)
+  let allDomains = Object.keys(domainHits).sort((a, b) => domainHits[b] - domainHits[a])
+  console.log("Unique domains: " + allDomains.length)
 
   let allBundles = new Set()
-  for (let e of netEntries) { if (e.bundleID && !IGNORED_BUNDLES.has(e.bundleID)) allBundles.add(e.bundleID) }
+  for (let e of netEntries) if (e.bundleID && !IGNORED_BUNDLES.has(e.bundleID)) allBundles.add(e.bundleID)
 
-  const FF_LEGIT_BUNDLES = new Set(["com.dts.freefireth", "com.dts.freefiremax"])
-  let ffFakeFindings = []
-  for (let bid of allBundles) {
-    if (FF_LEGIT_BUNDLES.has(bid)) continue
-    let bidLower = bid.toLowerCase()
-    let isFFClone = bidLower.startsWith("com.dts.freefireth") ||
-                    bidLower.startsWith("com.dts.freefiremax") ||
-                    (bidLower.includes("freefire") && !FF_LEGIT_BUNDLES.has(bid)) ||
-                    (bidLower.includes("freefir") && !FF_LEGIT_BUNDLES.has(bid))
-    if (isFFClone) {
-      let appEntries = netEntries.filter(e => e.bundleID === bid)
-      let appHits = appEntries.reduce((s, e) => s + (e.hits || 1), 0)
-      let appDomains = [...new Set(appEntries.map(e => e.domain).filter(Boolean))]
-      ffFakeFindings.push({ bundleID: bid, desc: "Cópia suspeita do Free Fire — bundle ID modificado", hits: appHits, domains: appDomains })
+  // Cheat / proxy / jailbreak apps seen in network traffic
+  function appStats(bid) {
+    let es = netEntries.filter(e => e.bundleID === bid)
+    return {
+      hits: es.reduce((s, e) => s + (e.hits || 1), 0),
+      domains: [...new Set(es.map(e => e.domain).filter(Boolean))],
     }
   }
-
   let cheatAppFindings = []
-  for (let [bundleID, desc] of Object.entries(CHEAT_APPS)) {
-    if (allBundles.has(bundleID)) {
-      let appEntries = netEntries.filter(e => e.bundleID === bundleID)
-      let appHits = appEntries.reduce((s, e) => s + (e.hits || 1), 0)
-      let appDomains = [...new Set(appEntries.map(e => e.domain).filter(Boolean))]
-      cheatAppFindings.push({ bundleID, desc, hits: appHits, domains: appDomains })
-    }
+  for (let bid of allBundles) if (isFFClone(bid)) cheatAppFindings.push({ bundleID: bid, name: null, kind: "clone", ...appStats(bid) })
+  for (let [bid, [name, kind, ipsOnly]] of Object.entries(APPS)) {
+    if (ipsOnly || !allBundles.has(bid)) continue
+    cheatAppFindings.push({ bundleID: bid, name, kind, ...appStats(bid) })
   }
-  cheatAppFindings = [...ffFakeFindings, ...cheatAppFindings]
 
-  // Coleta quais domínios FF foram chamados pelos apps legítimos do FF
-  let ffLegitDomainsSeen = new Set()
+  // FF login/version domains called by a non-FF app (proxy intercepting login)
+  let ffLegitSeen = new Set()
   for (let e of netEntries) {
     let d = (e.domain || "").toLowerCase()
-    let bid = e.bundleID || ""
-    if (FF_LEGIT_CALLERS.has(bid) && FF_PROXY_LOGIN_DOMAINS.has(d)) {
-      ffLegitDomainsSeen.add(d)
+    if (FF_LEGIT_CALLERS.has(e.bundleID || "") && FF_PROXY_LOGIN_DOMAINS.has(d)) ffLegitSeen.add(d)
+  }
+  let proxyLoginMap = {}
+  for (let e of netEntries) {
+    let d = (e.domain || "").toLowerCase(), bid = e.bundleID || ""
+    if (!bid || FF_LEGIT_CALLERS.has(bid) || IGNORED_BUNDLES.has(bid)) continue
+    if (!FF_PROXY_LOGIN_DOMAINS.has(d) || ffLegitSeen.has(d)) continue
+    let o = proxyLoginMap[d] || (proxyLoginMap[d] = { domain: e.domain, bundles: new Set(), hits: 0 })
+    o.bundles.add(bid); o.hits += (e.hits || 1)
+  }
+  let proxyLoginFindings = Object.values(proxyLoginMap).map(o => ({ domain: o.domain, bundles: [...o.bundles], hits: o.hits }))
+
+  // Known cheat infrastructure
+  let knownMap = {}
+  for (let e of netEntries) {
+    let d = (e.domain || "").toLowerCase(), bid = e.bundleID || ""
+    for (let [ind, desc] of Object.entries(KNOWN_CHEAT_INFRA)) {
+      let il = ind.toLowerCase()
+      if (d !== il && !d.endsWith("." + il)) continue
+      if (FF_PROXY_LOGIN_DOMAINS.has(il) && FF_LEGIT_CALLERS.has(bid)) continue
+      let k = knownMap[ind] || (knownMap[ind] = { indicator: ind, desc, hits: 0, bundles: new Set() })
+      k.hits += (e.hits || 1)
+      if (bid) k.bundles.add(bid)
     }
   }
+  let knownCheatFindings = Object.values(knownMap).map(k => ({ ...k, bundles: [...k.bundles] }))
 
-  let proxyLoginFindings = []
-  let proxyLoginSeen = {}
-  for (let e of netEntries) {
-    let d = (e.domain || "").toLowerCase()
-    let bid = e.bundleID || ""
-    if (!bid) continue
-    if (FF_LEGIT_CALLERS.has(bid)) continue
-    if (IGNORED_BUNDLES.has(bid)) continue
-    if (!FF_PROXY_LOGIN_DOMAINS.has(d)) continue
-    // Só dispara se o domínio NÃO foi chamado pelos apps legítimos do FF na mesma sessão
-    // Isso evita falsos positivos de janela de tempo (iOS agrupando apps diferentes)
-    if (ffLegitDomainsSeen.has(d)) continue
-    if (!proxyLoginSeen[d]) proxyLoginSeen[d] = { domain: e.domain, bundles: new Set(), hits: 0 }
-    proxyLoginSeen[d].bundles.add(bid)
-    proxyLoginSeen[d].hits += (e.hits || 1)
-  }
-  for (let [d, info] of Object.entries(proxyLoginSeen)) {
-    proxyLoginFindings.push({ domain: info.domain, bundles: [...info.bundles], hits: info.hits })
-  }
-
-  let knownCheatFindings = []
-  for (let e of netEntries) {
-    let d = (e.domain || "").toLowerCase()
-    let bid = e.bundleID || ""
-    // Se o bundle é o app legítimo do FF e o domínio é um domínio oficial de proxy/login do FF,
-    // não dispara como cheat — é tráfego normal do próprio jogo.
-    if (FF_LEGIT_CALLERS.has(bid) && FF_PROXY_LOGIN_DOMAINS.has(d)) continue
-    for (let [indicator, desc] of Object.entries(KNOWN_CHEAT_INFRA)) {
-      if (d === indicator.toLowerCase() || d.endsWith("." + indicator.toLowerCase())) {
-        // Domínios que fazem parte do FF_PROXY_LOGIN_DOMAINS só são cheat se chamados por bundle não-legítimo
-        if (FF_PROXY_LOGIN_DOMAINS.has(indicator.toLowerCase()) && FF_LEGIT_CALLERS.has(bid)) continue
-        let existing = knownCheatFindings.find(k => k.indicator === indicator)
-        if (existing) {
-          existing.hits += (e.hits || 1)
-          if (bid) existing.bundles.add(bid)
-        } else {
-          knownCheatFindings.push({
-            indicator,
-            desc,
-            hits: e.hits || 1,
-            bundles: new Set(bid ? [bid] : []),
-          })
-        }
-      }
-    }
-  }
-  knownCheatFindings = knownCheatFindings.map(k => ({ ...k, bundles: [...k.bundles] }))
-
+  // IP / hosting lookup
   const CHUNK = 100
-  let candidates = []
-
+  let candidates = [], failedChunks = 0
+  let totalChunks = Math.ceil(allDomains.length / CHUNK)
   for (let i = 0; i < allDomains.length; i += CHUNK) {
     let chunk = allDomains.slice(i, i + CHUNK)
-    let chunkNum = Math.floor(i / CHUNK) + 1
-    let totalChunks = Math.ceil(allDomains.length / CHUNK)
-    console.log(`Batch ${chunkNum}/${totalChunks} — ${chunk.length} dominios`)
-
+    let n = Math.floor(i / CHUNK) + 1
+    console.log("Batch " + n + "/" + totalChunks)
     let results = await lookupBatch(chunk)
+    if (n === Math.ceil(totalChunks / 2) && totalChunks > 1) Speech.speak(U.speak.half)
+    if (!results) failedChunks++
 
-    if (chunkNum === Math.ceil(totalChunks / 2) && totalChunks > 1) {
-      Speech.speak(S.half)
-    }
-
-    for (let j = 0; j < results.length; j++) {
-      let info = results[j]
+    for (let j = 0; j < chunk.length; j++) {
+      let info = results ? results[j] : null
       let domain = chunk[j]
       let ip = (info && info.query) || domain
-
       if (FALSE_POSITIVE_IPS.has(ip) || FALSE_POSITIVE_IPS.has(domain)) continue
 
-      let domLow2 = domain.toLowerCase()
-      let isTldSuspect = SUSPICIOUS_TLDS.some(t => domLow2.endsWith(t)) ||
-                         SUSPICIOUS_DOMAIN_WORDS.some(w => domLow2.split(".")[0].includes(w))
-
-      let severity = null
-      let reasons = []
-
+      let df = domainFlag(domain)
+      let severity = null, reasons = []
       if (info && info.status === "success") {
-        let classified = classifyIP(info, domain)
-        severity = classified.severity
-        reasons  = classified.reasons
+        let c = classifyIP(info, domain)
+        severity = c.severity; reasons = c.reasons
+      } else if (df) {
+        severity = "HIGH"; reasons = [df]
       }
-
-      if (!severity && isTldSuspect) {
-        severity = "HIGH"
-        reasons = [`TLD suspeito: domínio com extensão de alto risco — padrão comum em servidores de cheat`]
-      }
-
-      if (!severity && !isTldSuspect) continue
+      if (!severity) continue
 
       candidates.push({
         severity, domain, ip,
-        country: (info && info.country) || "?",
-        city:    (info && info.city)    || "?",
-        isp:     (info && info.isp)     || "?",
-        org:     (info && info.org)     || "?",
-        as:      (info && info.as)      || "?",
-        hosting: (info && info.hosting) || false,
-        proxy:   (info && info.proxy)   || false,
-        reverse: (info && info.reverse) || "",
-        hits:    domainHits[domain],
-        bundles: [...domainBundles[domain]].slice(0, 4),
-        reasons,
-        tldSuspect: isTldSuspect,
+        country: (info && info.country) || "?", city: (info && info.city) || "?",
+        isp: (info && info.isp) || "?", org: (info && info.org) || "?",
+        as: (info && info.as) || "?", reverse: (info && info.reverse) || "",
+        hits: domainHits[domain], bundles: [...domainBundles[domain]].slice(0, 4),
+        reasons, domFlag: !!df,
       })
     }
-
-    if (i + CHUNK < allDomains.length) await wait(1400)
+    if (i + CHUNK < allDomains.length) await wait(4200)
   }
 
-  console.log(`Iniciando probe HTTP em ${candidates.length} suspeitos...`)
-  Speech.speak(S.probe)
-  let probeResults = await Promise.all(candidates.map(c => probeHost(c.domain)))
+  console.log("HTTP probe on " + candidates.length + " suspects")
+  Speech.speak(U.speak.probe)
+  let probes = await pool(candidates, 8, c => probeHost(c.domain))
 
   let findings = candidates.map((c, idx) => {
-    let probe = probeResults[idx]
-    let severity = c.severity
-    let reasons = [...c.reasons]
-
+    let probe = probes[idx], severity = c.severity, reasons = [...c.reasons]
     if (probe) {
-      if (probe.suspicious && probe.banner) {
+      if (probe.strong) {
         severity = "HIGH"
-        reasons.push(`Servidor: ${probe.banner}`)
+        if ([400, 403, 502, 504].includes(probe.status)) reasons.push({ c: "http", a: [String(probe.status)] })
+        if (probe.banner) reasons.push({ c: "server", a: [probe.banner] })
       }
-      if (probe.status === 403) {
-        reasons.push("HTTP 403 — ativo mas bloqueando acesso (padrão de proxy)")
-      }
-      if (!probe.online) {
-        reasons.push("Servidor offline ou sem resposta HTTP")
-      }
+      if (!probe.online) reasons.push({ c: "offline", a: [] })
     }
-
-    return { ...c, severity, reasons, probe, tldSuspect: c.tldSuspect }
+    return { ...c, severity, reasons, probe }
   })
 
-  const ASN_SET = new Set(Object.keys(CHEAT_PROXY_ASN))
-
-  function hasSuspiciousTLD(domain) {
-    let d = (domain || "").toLowerCase()
-    return SUSPICIOUS_TLDS.some(t => d.endsWith(t) || d.includes(t + "/")) ||
-           SUSPICIOUS_DOMAIN_WORDS.some(w => d.split(".")[0].includes(w))
-  }
-
+  let asnSet = new Set(Object.keys(CHEAT_PROXY_ASN))
   findings.sort((a, b) => {
-    let aTld = hasSuspiciousTLD(a.domain) ? 0 : 1
-    let bTld = hasSuspiciousTLD(b.domain) ? 0 : 1
-    if (aTld !== bTld) return aTld - bTld
-
-    let aAsn = (a.as || "").split(" ")[0].toUpperCase()
-    let bAsn = (b.as || "").split(" ")[0].toUpperCase()
-    let aKnown = ASN_SET.has(aAsn) ? 0 : 1
-    let bKnown = ASN_SET.has(bAsn) ? 0 : 1
-    if (aKnown !== bKnown) return aKnown - bKnown
-
-    let sevOrder = { HIGH: 0, MEDIUM: 1 }
-    if (a.severity !== b.severity) return sevOrder[a.severity] - sevOrder[b.severity]
-
-    let aOnline = (a.probe && a.probe.online) ? 0 : 1
-    let bOnline = (b.probe && b.probe.online) ? 0 : 1
-    if (aOnline !== bOnline) return aOnline - bOnline
-
+    if (a.domFlag !== b.domFlag) return a.domFlag ? -1 : 1
+    let ak = asnSet.has((a.as || "").split(" ")[0].toUpperCase()), bk = asnSet.has((b.as || "").split(" ")[0].toUpperCase())
+    if (ak !== bk) return ak ? -1 : 1
+    if (a.severity !== b.severity) return a.severity === "HIGH" ? -1 : 1
+    let ao = !!(a.probe && a.probe.online), bo = !!(b.probe && b.probe.online)
+    if (ao !== bo) return ao ? -1 : 1
     return b.hits - a.hits
   })
 
-  let ghostAppFindings = []
-  if (typeof window !== "undefined") {
-  } else {
-  }
-  const GHOST_SUSPECT_DOMAINS = new Set(Object.keys(KNOWN_CHEAT_INFRA))
-  SUSPICIOUS_TLDS.forEach(t => {})
-
-  let suspectByBundle = {}
-  for (let e of netEntries) {
-    let bid = e.bundleID || ""
-    let dom = (e.domain || "").toLowerCase()
-    if (!bid) continue
-    // Não flagra o app legítimo do FF acessando seus próprios domínios de proxy/login
-    if (FF_LEGIT_CALLERS.has(bid) && FF_PROXY_LOGIN_DOMAINS.has(dom)) continue
-    let isKnown = GHOST_SUSPECT_DOMAINS.has(dom)
-    let isTld   = SUSPICIOUS_TLDS.some(t => dom.endsWith(t))
-    if (isKnown || isTld) {
-      if (!suspectByBundle[bid]) suspectByBundle[bid] = { domains: [], hits: 0 }
-      suspectByBundle[bid].domains.push(e.domain)
-      suspectByBundle[bid].hits += (e.hits || 1)
+  // Apps hitting suspicious domains but absent from the analytics file
+  let ghostMap = {}
+  if (ipsBundles) {
+    for (let e of netEntries) {
+      let bid = e.bundleID || "", dom = (e.domain || "").toLowerCase()
+      if (!bid || bid.startsWith("com.apple.") || IGNORED_BUNDLES.has(bid) || ipsBundles.has(bid)) continue
+      if (FF_LEGIT_CALLERS.has(bid) && FF_PROXY_LOGIN_DOMAINS.has(dom)) continue
+      let known = Object.keys(KNOWN_CHEAT_INFRA).some(k => dom === k.toLowerCase() || dom.endsWith("." + k.toLowerCase()))
+      if (!known && !domainFlag(dom)) continue
+      let g = ghostMap[bid] || (ghostMap[bid] = { bundleID: bid, domains: new Set(), hits: 0 })
+      g.domains.add(e.domain); g.hits += (e.hits || 1)
     }
   }
-  for (let [bid, info] of Object.entries(suspectByBundle)) {
-    ghostAppFindings.push({ bundleID: bid, domains: [...new Set(info.domains)], hits: info.hits })
-  }
+  let ghostAppFindings = Object.values(ghostMap).map(g => ({ bundleID: g.bundleID, domains: [...g.domains], hits: g.hits }))
 
-  return { findings, netEntries, cheatAppFindings, knownCheatFindings, ghostAppFindings, proxyLoginFindings }
+  return { findings, netEntries, cheatAppFindings, knownCheatFindings, ghostAppFindings, proxyLoginFindings, failedChunks }
 }
 
-function wait(ms) {
-  return new Promise(resolve => Timer.schedule(ms, false, resolve))
-}
+// ───────────────────────── Build report data ─────────────────────────
+function buildData(res, ipsFindings, ipsMeta, filename, hasIps) {
+  let { findings, netEntries, cheatAppFindings, knownCheatFindings, ghostAppFindings, proxyLoginFindings, failedChunks } = res
 
-function buildHTML(findings, netEntries, cheatAppFindings, knownCheatFindings, ipsFindings, ipsMeta, _unused, ghostAppFindings, proxyLoginFindings, filename) {
-  let allDomains = new Set(netEntries.map(e => e.domain || ""))
+  let ts = netEntries.map(e => e.timeStamp).filter(Boolean).sort()
+  let first = ts.length ? new Date(ts[0]) : null
+  let last = ts.length ? new Date(ts[ts.length - 1]) : null
+  let uptimeMin = first && last ? Math.floor((last - first) / 60000) : null
+  let staleMin = last ? Math.floor((new Date() - last) / 60000) : null
 
-  let allTimestamps = netEntries.map(e => e.timeStamp).filter(Boolean).sort()
-  let firstTs = allTimestamps.length ? new Date(allTimestamps[0]) : null
-  let lastTs  = allTimestamps.length ? new Date(allTimestamps[allTimestamps.length - 1]) : null
+  let asEntries = netEntries.filter(e => e.bundleID === "com.apple.AppStore" && e.timeStamp).sort((a, b) => b.timeStamp.localeCompare(a.timeStamp))
+  let appStore = asEntries.length ? asEntries[0].timeStamp : null
 
-  function fmtDt(d) {
-    if (!d) return "?"
-    return d.toLocaleString("pt-BR", {
-      day:"2-digit", month:"2-digit", year:"numeric",
-      hour:"2-digit", minute:"2-digit"
-    })
-  }
-
-  let uptimeStr = "?"
-  let uptimeWarning = false
-  if (firstTs && lastTs) {
-    let diffMs  = lastTs - firstTs
-    let diffMin = Math.floor(diffMs / 60000)
-    let diffH   = Math.floor(diffMin / 60)
-    let diffD   = Math.floor(diffH / 24)
-    let remH    = diffH % 24
-    let remMin  = diffMin % 60
-    if (diffD > 0)      uptimeStr = `${diffD}d ${remH}h ${remMin}min`
-    else if (diffH > 0) uptimeStr = `${diffH}h ${remMin}min`
-    else                uptimeStr = `${diffMin} minutos`
-    if (diffMin < 20)   uptimeWarning = true
-  }
-
-  let startStr = fmtDt(firstTs)
-  let endStr   = fmtDt(lastTs)
-
-  let staleWarning = false
-  let staleMinutes = 0
-  let staleStr = ""
-  if (lastTs) {
-    let now = new Date()
-    let diffFromNow = Math.floor((now - lastTs) / 60000)
-    staleMinutes = diffFromNow
-    if (diffFromNow > 15) {
-      staleWarning = true
-      if (diffFromNow >= 1440) {
-        let d = Math.floor(diffFromNow / 1440)
-        let h = Math.floor((diffFromNow % 1440) / 60)
-        staleStr = `${d}d ${h}h atrás`
-      } else if (diffFromNow >= 60) {
-        let h = Math.floor(diffFromNow / 60)
-        let m = diffFromNow % 60
-        staleStr = `${h}h ${m}min atrás`
-      } else {
-        staleStr = `${diffFromNow} minutos atrás`
-      }
-    }
-  }
-
-  let appStoreEntries = netEntries
-    .filter(e => e.bundleID === "com.apple.AppStore" && e.timeStamp)
-    .sort((a, b) => b.timeStamp.localeCompare(a.timeStamp))
-  let appStoreLastTs = appStoreEntries.length ? new Date(appStoreEntries[0].timeStamp) : null
-  let appStoreStr = appStoreLastTs ? fmtDt(appStoreLastTs) : null
-
-  const FF_BUNDLES = ["com.dts.freefiremax", "com.dts.freefireth"]
-
-  const FF_FB_LOGIN_DOMAIN = "m.facebook.com"
-
-  const FF_SECONDARY_DOMAINS = {
-    "twitter.com":           "Login Twitter/X",
-    "api.twitter.com":       "Login Twitter/X",
-    "oauth2.googleapis.com": "Login Gmail",
-    "accounts.google.com":   "Login Gmail",
-    "apis.google.com":       "Login Gmail",
-    "api.vk.com":            "Login VK",
-    "login.vk.com":          "Login VK",
-  }
-
-  let ffAll = netEntries
-    .filter(e => FF_BUNDLES.includes(e.bundleID) && e.timeStamp)
-    .sort((a, b) => a.timeStamp.localeCompare(b.timeStamp))
-
-  let ffSessionGroups = []
-  let _cur = []
+  // Free Fire sessions
+  let ffAll = netEntries.filter(e => FF_LEGIT_CALLERS.has(e.bundleID) && e.timeStamp).sort((a, b) => a.timeStamp.localeCompare(b.timeStamp))
+  let groups = [], cur = []
   for (let e of ffAll) {
-    if (_cur.length === 0) { _cur.push(e); continue }
-    let gap = new Date(e.timeStamp) - new Date(_cur[_cur.length-1].timeStamp)
-    if (gap > 2 * 60 * 1000) { ffSessionGroups.push(_cur); _cur = [e] }
-    else _cur.push(e)
+    if (cur.length && new Date(e.timeStamp) - new Date(cur[cur.length - 1].timeStamp) > 120000) { groups.push(cur); cur = [] }
+    cur.push(e)
   }
-  if (_cur.length > 0) ffSessionGroups.push(_cur)
+  if (cur.length) groups.push(cur)
+  let sessions = groups.map(g => {
+    let doms = new Set(g.map(e => e.domain)), anchor = g[g.length - 1], login = null
+    if (doms.has("m.facebook.com")) login = "fb"
+    else for (let d of doms) if (FF_LOGIN_SECONDARY[d]) { login = FF_LOGIN_SECONDARY[d]; break }
+    return login ? { ts: anchor.timeStamp, login } : null
+  }).filter(Boolean).sort((a, b) => b.ts.localeCompare(a.ts)).slice(0, 3)
+  let ff = sessions.length ? {
+    max: ffAll[ffAll.length - 1].bundleID === "com.dts.freefiremax",
+    count: ffAll.length, sessions,
+  } : null
 
-  function resolveSession(group) {
-    let domains = new Set(group.map(e => e.domain))
-    let anchor  = group[group.length - 1]
+  let suspectSet = new Set(findings.map(f => f.domain))
+  let apps = cheatAppFindings.map(a => ({
+    ...a,
+    suspect: a.domains.filter(d => suspectSet.has(d)).map(d => {
+      let m = findings.find(f => f.domain === d)
+      return { domain: d, sev: m.severity, isp: m.isp, country: m.country }
+    }),
+  }))
 
-    if (domains.has(FF_FB_LOGIN_DOMAIN)) {
-      return { ts: anchor.timeStamp, loginType: "Login Facebook", bundleID: anchor.bundleID }
+  let high = findings.filter(f => f.severity === "HIGH").length
+  let med = findings.filter(f => f.severity === "MEDIUM").length
+  let critical = proxyLoginFindings.length + knownCheatFindings.length + apps.length
+  let uptimeWarn = uptimeMin !== null && uptimeMin < 20
+  let stale = staleMin !== null && staleMin > 15
+
+  let verdict = "clean"
+  if (high || ipsMeta.rootsInstalled > 0 || ghostAppFindings.length || ipsFindings.length || stale || uptimeWarn || failedChunks) verdict = "warn"
+  if (critical || ipsFindings.some(f => f.category === "critical")) verdict = "danger"
+
+  return {
+    lang: LANG, verdict, filename,
+    meta: {
+      start: first ? first.toISOString() : null, end: last ? last.toISOString() : null,
+      domains: new Set(netEntries.map(e => e.domain || "")).size, conns: netEntries.length,
+      uptimeMin, uptimeWarn, staleMin, stale,
+      ios: ipsMeta.iosVersion, roots: ipsMeta.rootsInstalled, hasIps, lookupFailed: failedChunks,
+    },
+    ff, appStore,
+    proxyLogin: proxyLoginFindings, known: knownCheatFindings, apps,
+    ips: ipsFindings, ghost: ghostAppFindings,
+    findings: findings.map(f => ({
+      severity: f.severity, domFlag: f.domFlag, domain: f.domain, ip: f.ip, country: f.country,
+      city: f.city, isp: f.isp, org: f.org, reverse: f.reverse, hits: f.hits, bundles: f.bundles,
+      reasons: f.reasons, probe: f.probe,
+    })),
+    counts: { critical, high, med },
+  }
+}
+
+// ───────────────────────── Client-side translations ─────────────────────────
+const I18N = {
+  en: {
+    eyebrow: "iOS Scanner", credits: "by Keller · Samir · Katiau", file: "File:",
+    start: "Start", last: "Last record", domains: "Unique domains", conns: "Total connections",
+    ios: "iOS version", rootsCard: "⚠ Root certificates", rootsInstalled: "{0} installed",
+    monitored: "Monitored for", short20: "⚠ LESS THAN 20 MIN — the report may not cover the whole match!",
+    durDHM: "{0}d {1}h {2}min", durHM: "{0}h {1}min", durM: "{0} min", ago: "{0} ago",
+    vClean: "No indicators found", vWarn: "Needs manual review", vDanger: "Cheat indicators found",
+    vCleanD: "Nothing matched the detection rules. Still verify the files are recent and complete.",
+    vWarnD: "Some suspicious signs were found. Review each item below before deciding.",
+    vDangerD: "Confirmed cheat / proxy / jailbreak indicators were detected.",
+    lookupFail: "⚠ IP lookup failed for {0} batch(es) (offline or rate-limited). Results may be incomplete — run again.",
+    noIps: "ℹ No analytics (.ips) file was provided — installed-app checks were skipped.",
+    staleT: "File possibly outdated", staleLast: "Last record:", staleHint: "Suspicion: the file was generated outside the match period to hide activity.",
+    ffT: "{0} — sessions in period", ffOpen1: "Last opened", ffOpen2: "2nd last opened", ffOpen3: "3rd last opened",
+    ffCount: "{0} launches recorded in the period", ffHint: "If the last launch was after the match → apply W.O.!",
+    loginVia: "Login via {0}",
+    storeT: "App Store opened", storeHint: "If it was after the match → apply W.O.!",
+    sCritical: "Critical", sSuspect: "Suspicious", sPossible: "Possible",
+    secCrit: "Proxy / Cheat detections", secCritSub: "Known cheat apps and infrastructure",
+    secHigh: "Suspicious IPs", secHighSub: "VPS / hosting / proxy", secMed: "Possible IPs", secMedSub: "Cloud / datacenter infrastructure",
+    badgeProxyLogin: "🔒 PROXY LOGIN BYPASS — CRITICAL", badgeKnown: "⚠ CRITICAL — CONFIRMED CHEAT", badgeApp: "⚠ CRITICAL — PROXY/CHEAT APP",
+    badgeDomain: "⚠ SUSPICIOUS DOMAIN", badgeSuspect: "SUSPICIOUS", badgePossible: "POSSIBLE",
+    lDetect: "Detection", lInterceptor: "Intercepting app", lExpected: "Expected from", lCheat: "Cheat", lIndicator: "Indicator",
+    lUsedBy: "Used by", lApp: "App", lSuspIps: "Suspicious IPs", lIp: "IP", lCountry: "Country", lProvider: "Provider",
+    lOrg: "Org", lRdns: "rDNS", lHttp: "HTTP", lReason: "Reason",
+    proxyLoginWhy: "A Free Fire-only domain was contacted by a non-game app — pattern of a proxy intercepting login",
+    indDomain: "Domain detected in the network report", indIp: "IP detected in the network report",
+    nSusp: "{0} of {1} domains", noneSusp: "No suspicious IP detected",
+    online: "● Online", offline: "● Offline / no response", conn: "{0} connections",
+    rootsT: "Suspicious root certificate", rootsD: "{0} root certificate(s) installed (roots_installed: {0})",
+    rootsHint: "Root certificates allow HTTPS interception — typical of mitmproxy-style cheat proxies.",
+    ipsT: "Suspicious apps installed", ipsSub: "Found in the device usage history",
+    ipsHint: "⚠ Apps found in iPhone analytics data — indicate cheat / jailbreak / proxy tools.",
+    catCritical: "🚨 CRITICAL", catVpn: "🔒 VPN/PROXY", catDev: "🛠 DEVELOPER", catWarn: "⚠ SUSPICIOUS",
+    opened: "▶ Opened", installed: "⬇ Installed",
+    ghostT: "Apps with suspicious domains — missing from app_usage", ghostSub: "Present in the network report but not in the analytics data",
+    ghostHint: "⚠ The app may have been sideloaded, or the analytics file does not cover the period.",
+    ghostMiss: "⚠ Missing in app_usage", hits: "{0} hits", more: "+{0} more",
+    ok: "✓ No VPS / hosting / proxy IP detected.",
+    footer: "Automated indicators only — always verify manually before taking action.",
+    kind_mitm: "Proxy / MITM tool", kind_vpn: "VPN / proxy", kind_jb: "Jailbreak / tweak tool", kind_sideload: "Sideload / installer",
+    kind_tools: "Cheat / root file tool", kind_dev: "Developer tool", kind_other: "Suspicious utility",
+    r_tld: "Suspicious TLD \"{0}\" — common in cheat servers", r_word: "Suspicious word in domain: \"{0}\"",
+    r_vps: "VPS / hosting — ISP: {0}", r_proxy: "Proxy / VPN detected", r_cfdirect: "Cloudflare reached by raw IP — cheat-proxy pattern ({0})",
+    r_asn: "Known cheat-proxy ASN: {0} — {1}", r_rdns: "Server-style rDNS: {0}", r_hostinger: "Hostinger VPS (common BR cheat-proxy pattern): {0}",
+    r_nordns: "No rDNS (PTR) — typical of a VPS used as proxy", r_org: "ISP/org linked to hosting or cheat proxies: {0}",
+    r_http: "HTTP {0} — host is alive but refusing access (proxy-like)", r_server: "Proxy-like server banner: {0}",
+    r_offline: "Server offline / no HTTP response", r_app: "{0} — {1}", r_kw: "Suspicious keyword \"{0}\" in bundle ID",
+    r_clone: "Suspicious Free Fire clone — modified bundle ID",
+  },
+  ar: {
+    eyebrow: "فاحص iOS", credits: "بواسطة Keller · Samir · Katiau", file: "الملف:",
+    start: "البداية", last: "آخر تسجيل", domains: "النطاقات الفريدة", conns: "إجمالي الاتصالات",
+    ios: "إصدار iOS", rootsCard: "⚠ شهادات الجذر", rootsInstalled: "{0} مثبتة",
+    monitored: "مدة المراقبة", short20: "⚠ أقل من 20 دقيقة — قد لا يغطي التقرير المباراة كاملة!",
+    durDHM: "{0} يوم {1} ساعة {2} دقيقة", durHM: "{0} ساعة {1} دقيقة", durM: "{0} دقيقة", ago: "منذ {0}",
+    vClean: "لم يتم العثور على مؤشرات", vWarn: "يحتاج مراجعة يدوية", vDanger: "تم العثور على مؤشرات غش",
+    vCleanD: "لا شيء طابق قواعد الكشف. ومع ذلك تأكد أن الملفات حديثة وكاملة.",
+    vWarnD: "تم العثور على علامات مشبوهة. راجع كل بند أدناه قبل اتخاذ القرار.",
+    vDangerD: "تم اكتشاف مؤشرات مؤكدة لغش / بروكسي / جيلبريك.",
+    lookupFail: "⚠ فشل فحص عناوين IP لعدد {0} دفعة (لا إنترنت أو تجاوز الحد). قد تكون النتائج ناقصة — أعد الفحص.",
+    noIps: "ℹ لم يتم تقديم ملف التحليلات (.ips) — تم تخطي فحص التطبيقات المثبتة.",
+    staleT: "الملف قديم على الأرجح", staleLast: "آخر تسجيل:", staleHint: "اشتباه: تم إنشاء الملف خارج فترة المباراة لإخفاء النشاط.",
+    ffT: "{0} — الجلسات في الفترة", ffOpen1: "آخر فتح", ffOpen2: "ثاني آخر فتح", ffOpen3: "ثالث آخر فتح",
+    ffCount: "{0} تشغيل مسجّل في الفترة", ffHint: "إذا كان آخر تشغيل بعد المباراة ← طبّق الإقصاء (W.O)!",
+    loginVia: "تسجيل دخول عبر {0}",
+    storeT: "تم فتح App Store", storeHint: "إذا كان بعد المباراة ← طبّق الإقصاء (W.O)!",
+    sCritical: "حرج", sSuspect: "مشبوه", sPossible: "محتمل",
+    secCrit: "اكتشاف بروكسي / غش", secCritSub: "تطبيقات وبنية غش معروفة",
+    secHigh: "عناوين IP مشبوهة", secHighSub: "VPS / استضافة / بروكسي", secMed: "عناوين IP محتملة", secMedSub: "بنية سحابية / مراكز بيانات",
+    badgeProxyLogin: "🔒 تجاوز تسجيل الدخول عبر بروكسي — حرج", badgeKnown: "⚠ حرج — غش مؤكد", badgeApp: "⚠ حرج — تطبيق بروكسي/غش",
+    badgeDomain: "⚠ نطاق مشبوه", badgeSuspect: "مشبوه", badgePossible: "محتمل",
+    lDetect: "الكشف", lInterceptor: "التطبيق المعترض", lExpected: "المتوقع من", lCheat: "الغش", lIndicator: "المؤشر",
+    lUsedBy: "مستخدم بواسطة", lApp: "التطبيق", lSuspIps: "عناوين IP مشبوهة", lIp: "IP", lCountry: "الدولة", lProvider: "المزوّد",
+    lOrg: "المؤسسة", lRdns: "rDNS", lHttp: "HTTP", lReason: "السبب",
+    proxyLoginWhy: "نطاق خاص بـ Free Fire تم الاتصال به من تطبيق غير اللعبة — نمط بروكسي يعترض تسجيل الدخول",
+    indDomain: "تم رصد النطاق في تقرير الشبكة", indIp: "تم رصد عنوان IP في تقرير الشبكة",
+    nSusp: "{0} من {1} نطاق", noneSusp: "لم يتم رصد IP مشبوه",
+    online: "● متصل", offline: "● غير متصل / لا استجابة", conn: "{0} اتصال",
+    rootsT: "شهادة جذر مشبوهة", rootsD: "{0} شهادة جذر مثبتة (roots_installed: {0})",
+    rootsHint: "شهادات الجذر تتيح اعتراض HTTPS — نمط شائع في بروكسيات الغش مثل mitmproxy.",
+    ipsT: "تطبيقات مشبوهة مثبتة", ipsSub: "تم رصدها في سجل استخدام الجهاز",
+    ipsHint: "⚠ تطبيقات وُجدت في بيانات تحليلات iPhone — تدل على وجود أدوات غش / جيلبريك / بروكسي.",
+    catCritical: "🚨 حرج", catVpn: "🔒 VPN/بروكسي", catDev: "🛠 مطوّر", catWarn: "⚠ مشبوه",
+    opened: "▶ تم فتحه", installed: "⬇ تم تثبيته",
+    ghostT: "تطبيقات بنطاقات مشبوهة — غائبة عن app_usage", ghostSub: "موجودة في تقرير الشبكة وغير موجودة في بيانات التحليلات",
+    ghostHint: "⚠ قد يكون التطبيق مثبتًا بطريقة sideload، أو أن ملف التحليلات لا يغطي الفترة.",
+    ghostMiss: "⚠ غائب عن app_usage", hits: "{0} اتصال", more: "+{0} أخرى",
+    ok: "✓ لم يتم رصد أي IP لـ VPS / استضافة / بروكسي.",
+    footer: "مؤشرات آلية فقط — تحقق يدويًا دائمًا قبل اتخاذ أي إجراء.",
+    kind_mitm: "أداة بروكسي / MITM", kind_vpn: "VPN / بروكسي", kind_jb: "أداة جيلبريك / تويكات", kind_sideload: "تثبيت خارجي (Sideload)",
+    kind_tools: "أداة غش / ملفات جذر", kind_dev: "أداة مطوّر", kind_other: "أداة مشبوهة",
+    r_tld: "امتداد نطاق مشبوه \"{0}\" — شائع في خوادم الغش", r_word: "كلمة مشبوهة في النطاق: \"{0}\"",
+    r_vps: "VPS / استضافة — المزوّد: {0}", r_proxy: "تم رصد بروكسي / VPN", r_cfdirect: "الوصول إلى Cloudflare عبر IP مباشر — نمط بروكسي غش ({0})",
+    r_asn: "ASN معروف لبروكسي غش: {0} — {1}", r_rdns: "rDNS بنمط خادم: {0}", r_hostinger: "Hostinger VPS (نمط بروكسي غش شائع في البرازيل): {0}",
+    r_nordns: "لا يوجد rDNS (PTR) — نموذجي لـ VPS يُستخدم كبروكسي", r_org: "مزوّد/مؤسسة مرتبطة باستضافة أو بروكسي غش: {0}",
+    r_http: "HTTP {0} — الخادم يعمل لكنه يرفض الوصول (نمط بروكسي)", r_server: "ترويسة خادم بنمط بروكسي: {0}",
+    r_offline: "الخادم غير متصل / لا استجابة HTTP", r_app: "{0} — {1}", r_kw: "كلمة مشبوهة \"{0}\" في bundle ID",
+    r_clone: "نسخة مشبوهة من Free Fire — تم تعديل bundle ID",
+  },
+}
+
+// ───────────────────────── Client renderer (runs inside WebView) ─────────────────────────
+function clientMain(D, I18N) {
+  var lang = D.lang
+  var app = document.getElementById("app")
+
+  function T(k) {
+    var s = I18N[lang][k]
+    if (s === undefined) s = I18N.en[k]
+    if (s === undefined) return k
+    for (var i = 1; i < arguments.length; i++) s = s.split("{" + (i - 1) + "}").join(arguments[i])
+    return s
+  }
+  function h(tag, cls, kids, attrs) {
+    var e = document.createElement(tag)
+    if (cls) e.className = cls
+    if (attrs) for (var a in attrs) e.setAttribute(a, attrs[a])
+    if (kids !== undefined && kids !== null) {
+      if (!Array.isArray(kids)) kids = [kids]
+      kids.forEach(function (k) {
+        if (k === null || k === undefined || k === false) return
+        e.appendChild(typeof k === "object" ? k : document.createTextNode(String(k)))
+      })
+    }
+    return e
+  }
+  function fmt(iso) {
+    if (!iso) return "?"
+    return new Date(iso).toLocaleString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB",
+      { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })
+  }
+  function dur(min) {
+    if (min === null || min === undefined) return "?"
+    var d = Math.floor(min / 1440), hh = Math.floor((min % 1440) / 60), m = min % 60
+    if (d > 0) return T("durDHM", d, hh, m)
+    if (min >= 60) return T("durHM", Math.floor(min / 60), m)
+    return T("durM", min)
+  }
+  function reasonText(r) {
+    var a = (r.a || []).slice()
+    if (r.c === "app") a[1] = T("kind_" + a[1])
+    return T.apply(null, ["r_" + r.c].concat(a))
+  }
+  function row(label, val, cls) {
+    return h("div", "row", [h("span", "label", label), h("span", "val " + (cls || ""), val)])
+  }
+  function bundles(list, color) {
+    return list.map(function (b) { var s = h("span", "bundle", b); if (color) s.style.color = color; return s })
+  }
+  function banner(color, icon, title, body, hint) {
+    return h("div", "banner " + color, [
+      h("div", "b-icon", icon),
+      h("div", "b-body", [h("div", "b-title", title)].concat(body || []).concat(hint ? [h("div", "b-hint", hint)] : [])),
+    ])
+  }
+  function sec(cls, icon, title, sub, count) {
+    return h("div", "section-header " + cls, [
+      h("div", "sh-icon", icon),
+      h("div", "sh-text", [h("div", "sh-title", title), h("div", "sh-sub", sub)]),
+      h("div", "sh-count", String(count)),
+    ])
+  }
+  function card(cls, badgeText, hits, title, rows) {
+    return h("div", "card " + cls, [
+      h("div", "card-header", [h("span", "badge " + cls, badgeText), h("span", "conns", T("conn", hits))]),
+      h("div", "card-domain", title),
+      h("div", "grid", rows),
+    ])
+  }
+
+  var LOGIN = { fb: ["Facebook", "#1877f2"], tw: ["Twitter/X", "#1da1f2"], gm: ["Gmail", "#ea4335"], vk: ["VK", "#4a76a8"] }
+  var CAT = { critical: ["catCritical", "critical"], vpn: ["catVpn", "vpn"], developer: ["catDev", "developer"], warning: ["catWarn", "warning"] }
+
+  function render() {
+    app.innerHTML = ""
+    document.documentElement.lang = lang
+    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr"
+    var M = D.meta
+
+    // Hero
+    var langBar = h("div", "lang-bar", ["ar", "en"].map(function (l) {
+      var b = h("button", "lang-btn" + (l === lang ? " active" : ""), l === "ar" ? "العربية" : "EN")
+      b.onclick = function () { lang = l; render() }
+      return b
+    }))
+    var grid = [
+      h("div", "hg-card", [h("div", "hg-label", T("start")), h("div", "hg-val", fmt(M.start))]),
+      h("div", "hg-card", [h("div", "hg-label", T("last")), h("div", "hg-val", fmt(M.end))]),
+      h("div", "hg-card", [h("div", "hg-label", T("domains")), h("div", "hg-val cyan", String(M.domains))]),
+      h("div", "hg-card", [h("div", "hg-label", T("conns")), h("div", "hg-val", String(M.conns))]),
+    ]
+    if (M.ios) grid.push(h("div", "hg-card" + (M.roots > 0 ? "" : " hg-card-full"), [h("div", "hg-label", T("ios")), h("div", "hg-val cyan", M.ios)]))
+    if (M.roots > 0) grid.push(h("div", "hg-card hg-card-warn", [h("div", "hg-label", T("rootsCard")), h("div", "hg-val warn", T("rootsInstalled", M.roots))]))
+    app.appendChild(h("div", "hero", [
+      h("div", "hero-eyebrow", T("eyebrow")),
+      h("div", "hero-name", ["Keller", h("span", null, "SS")]),
+      h("div", "hero-credits", T("credits")),
+      langBar,
+      h("div", "hero-file", [h("strong", null, T("file") + " "), D.filename]),
+      h("div", "hero-grid", grid),
+    ]))
+
+    // Verdict
+    var vk = D.verdict === "danger" ? "Danger" : D.verdict === "warn" ? "Warn" : "Clean"
+    app.appendChild(h("div", "verdict " + D.verdict, [
+      h("div", "v-title", T("v" + vk)), h("div", "v-desc", T("v" + vk + "D")),
+    ]))
+
+    // Uptime bar
+    var up = h("div", "uptime-bar", [
+      h("div", "uptime-dot " + (M.uptimeWarn ? "w" : "g")),
+      h("div", "uptime-text", [T("monitored") + " ", h("strong", null, dur(M.uptimeMin))]),
+      M.uptimeWarn ? h("span", "uptime-warn", T("short20")) : null,
+    ])
+    if (M.uptimeWarn) up.className += " warn"
+    app.appendChild(up)
+
+    var c = h("div", "content")
+    app.appendChild(c)
+
+    if (M.lookupFailed) c.appendChild(banner("red", "📡", T("lookupFail", M.lookupFailed)))
+    if (!M.hasIps) c.appendChild(banner("blue", "📊", T("noIps")))
+
+    if (M.stale) c.appendChild(banner("amber", "🕑", T("staleT"),
+      [h("div", "b-main", [T("staleLast") + " ", h("strong", null, T("ago", dur(M.staleMin)))])], T("staleHint")))
+
+    if (D.ff) {
+      var rows = D.ff.sessions.map(function (s, i) {
+        var lg = LOGIN[s.login]
+        var badge = h("span", "ff-login", T("loginVia", lg[0]))
+        badge.style.color = lg[1]; badge.style.background = lg[1] + "22"; badge.style.borderColor = lg[1] + "55"
+        return h("div", "ff-row", [
+          h("div", "ff-left", [h("span", "ff-num", T("ffOpen" + (i + 1))), h("span", "ff-ts", fmt(s.ts))]), badge,
+        ])
+      })
+      c.appendChild(banner("green", "🔥", T("ffT", D.ff.max ? "Free Fire MAX" : "Free Fire"),
+        rows.concat([h("div", "b-sub", T("ffCount", D.ff.count))]), T("ffHint")))
+    }
+    if (D.appStore) c.appendChild(banner("yellow", "🛒", T("storeT"), [h("div", "b-main big", fmt(D.appStore))], T("storeHint")))
+
+    // Stats
+    var N = D.counts
+    c.appendChild(h("div", "summary", [
+      h("div", "stat", [h("div", "num c-crit", String(N.critical)), h("div", "lbl", T("sCritical"))]),
+      h("div", "stat", [h("div", "num c-high", String(N.high)), h("div", "lbl", T("sSuspect"))]),
+      h("div", "stat", [h("div", "num c-med", String(N.med)), h("div", "lbl", T("sPossible"))]),
+    ]))
+
+    // Critical
+    if (N.critical > 0) {
+      c.appendChild(sec("sh-critical", "⚠", T("secCrit"), T("secCritSub"), N.critical))
+      D.proxyLogin.forEach(function (p) {
+        c.appendChild(card("orange", T("badgeProxyLogin"), p.hits, p.domain, [
+          row(T("lDetect"), T("proxyLoginWhy"), "reason bold"),
+          row(T("lInterceptor"), bundles(p.bundles, "#ff4400")),
+          row(T("lExpected"), bundles(["com.dts.freefireth", "com.dts.freefiremax"], "#44ff88")),
+        ]))
+      })
+      D.known.forEach(function (k) {
+        var isDomain = k.indicator.indexOf(".") !== -1 && !/^\d+\.\d+/.test(k.indicator)
+        var rows = [row(T("lCheat"), k.desc, "reason bold"), row(T("lIndicator"), T(isDomain ? "indDomain" : "indIp"))]
+        if (k.bundles.length) rows.push(row(T("lUsedBy"), bundles(k.bundles)))
+        c.appendChild(card("critical", T("badgeKnown"), k.hits, k.indicator, rows))
+      })
+      D.apps.forEach(function (a) {
+        var desc = a.kind === "clone" ? T("r_clone") : T("r_app", a.name, T("kind_" + a.kind))
+        var sus = a.suspect.length ? a.suspect.map(function (s) {
+          return h("div", "domain-row", [
+            h("span", "domain-badge " + s.sev.toLowerCase(), T(s.sev === "HIGH" ? "badgeSuspect" : "badgePossible")),
+            " " + s.domain + " — " + s.isp + " (" + s.country + ")",
+          ])
+        }) : [h("span", "none", T("noneSusp"))]
+        c.appendChild(card("critical", T("badgeApp"), a.hits, a.bundleID, [
+          row(T("lApp"), desc, "reason"),
+          row(T("lSuspIps") + " (" + T("nSusp", a.suspect.length, a.domains.length) + ")", sus),
+        ]))
+      })
+      c.appendChild(h("div", "divider"))
     }
 
-    for (let d of domains) {
-      if (FF_SECONDARY_DOMAINS[d]) {
-        return { ts: anchor.timeStamp, loginType: FF_SECONDARY_DOMAINS[d], bundleID: anchor.bundleID }
+    // Roots
+    if (M.roots > 0) c.appendChild(banner("orange", "🔐", T("rootsT"), [h("div", "b-main", T("rootsD", M.roots))], T("rootsHint")))
+
+    // Installed suspicious apps
+    if (D.ips.length) {
+      c.appendChild(h("div", "banner purple col", [
+        h("div", "ips-header", [
+          h("span", "b-icon", "📲"),
+          h("div", "ips-head-t", [h("div", "b-title", T("ipsT")), h("div", "b-sub", T("ipsSub"))]),
+          h("span", "ips-count", String(D.ips.length)),
+        ]),
+        h("div", "ips-rows", D.ips.map(function (f) {
+          var cat = CAT[f.category] || CAT.warning
+          return h("div", "ips-row " + cat[1], [
+            h("div", "ips-left", [
+              h("span", "ips-cat " + cat[1], T(cat[0])),
+              h("span", "ips-bundle", f.bundleId),
+              h("span", "ips-reason", reasonText(f.reason)),
+            ]),
+            h("div", "ips-right", [
+              h("span", "ips-ver", "v" + f.version),
+              h("span", "ips-badge " + (f.eventType === "launches" ? "launched" : "installed"), T(f.eventType === "launches" ? "opened" : "installed")),
+            ]),
+          ])
+        })),
+        h("div", "b-hint", T("ipsHint")),
+      ]))
+    }
+
+    // Ghost apps
+    if (D.ghost.length) {
+      c.appendChild(h("div", "banner blue col", [
+        h("div", "ips-header", [
+          h("span", "b-icon", "👻"),
+          h("div", "ips-head-t", [h("div", "b-title", T("ghostT")), h("div", "b-sub", T("ghostSub"))]),
+          h("span", "ips-count", String(D.ghost.length)),
+        ]),
+        h("div", "ips-rows", D.ghost.map(function (g) {
+          var doms = g.domains.slice(0, 5).map(function (d) { return h("span", "ghost-domain", d) })
+          if (g.domains.length > 5) doms.push(h("span", "ghost-more", T("more", g.domains.length - 5)))
+          return h("div", "ips-row ghost", [
+            h("div", "ips-left", [h("span", "ips-bundle", g.bundleID), h("div", "ghost-domains", doms)]),
+            h("div", "ips-right", [h("span", "ghost-hits", T("hits", g.hits)), h("span", "ghost-label", T("ghostMiss"))]),
+          ])
+        })),
+        h("div", "b-hint", T("ghostHint")),
+      ]))
+    }
+
+    // IP findings
+    function findingCard(f) {
+      var cls = f.domFlag ? "tld-flag" : f.severity === "HIGH" ? "high" : "medium"
+      var badge = f.domFlag ? T("badgeDomain") : T(f.severity === "HIGH" ? "badgeSuspect" : "badgePossible")
+      var rows = [
+        row(T("lIp"), f.ip), row(T("lCountry"), f.country + " / " + f.city),
+        row(T("lProvider"), f.isp, "isp"), row(T("lOrg"), f.org),
+      ]
+      if (f.reverse) rows.push(row(T("lRdns"), f.reverse, "rdns"))
+      if (f.probe) {
+        var p = f.probe
+        rows.push(row(T("lHttp"), p.online
+          ? [h("span", "http-on", T("online")), p.status ? " — HTTP " + p.status : "", p.banner ? [" — ", h("span", "http-banner", p.banner)] : ""].reduce(function (a, x) { return a.concat(x) }, [])
+          : [h("span", "http-off", T("offline"))]))
       }
+      rows.push(row(T("lReason"), f.reasons.map(function (r) { return h("div", null, reasonText(r)) }), "reason"))
+      rows.push(row(T("lUsedBy"), bundles(f.bundles)))
+      return card(cls, badge, f.hits, f.domain, rows)
     }
-
-    return null
-  }
-
-  let ffSessions = ffSessionGroups
-    .map(resolveSession)
-    .filter(Boolean)
-    .sort((a, b) => b.ts.localeCompare(a.ts))
-    .slice(0, 3)
-    .map(s => ({ ...s, ts: fmtDt(new Date(s.ts)) }))
-
-  let ffStr     = ffSessions.length > 0 ? ffSessions[0].ts : null
-  let ffEntries = ffAll
-  let ffVersion = ffAll.length > 0
-    ? (ffAll[0].bundleID === "com.dts.freefiremax" ? "Free Fire MAX" : "Free Fire")
-    : null
-
-  let highCount = findings.filter(f => f.severity === "HIGH").length
-  let medCount  = findings.filter(f => f.severity === "MEDIUM").length
-  proxyLoginFindings = proxyLoginFindings || []
-  let criticalCount = cheatAppFindings.length + knownCheatFindings.length + proxyLoginFindings.length
-
-  let criticalCards = ""
-
-  for (let p of proxyLoginFindings) {
-    let bundleList = p.bundles.map(b => `<span class="bundle" style="color:#ff4400">${b}</span>`).join(" ")
-    criticalCards += `
-    <div class="card critical" style="border-left-color:#ff4400;background:#140800;border-color:#3a1500;">
-      <div class="card-header">
-        <span class="badge critical" style="background:#1a0800;color:#ff4400;border-color:#ff440055;">&#128274; PROXY BYPASS LOGIN — CRÍTICO</span>
-        <span class="conns">${p.hits} conexões</span>
-      </div>
-      <div class="card-domain">${p.domain}</div>
-      <div class="grid">
-        <div class="row"><span class="label">Detecção</span><span class="val reason" style="color:#ff6600;font-weight:bold">Domínio exclusivo do Free Fire chamado por app não autorizado — padrão de proxy interceptando login</span></div>
-        <div class="row"><span class="label">App interceptor</span><span class="val">${bundleList}</span></div>
-        <div class="row"><span class="label">Esperado de</span><span class="val"><span class="bundle" style="color:#44ff88">com.dts.freefireth</span> <span class="bundle" style="color:#44ff88">com.dts.freefiremax</span></span></div>
-      </div>
-    </div>`
-  }
-
-
-
-  let ghostSection = ""
-  if (ghostAppFindings && ghostAppFindings.length > 0) {
-    let ghostRows = ghostAppFindings.map(g => {
-      let domList = g.domains.slice(0,5).map(d => `<span class="ghost-domain">${d}</span>`).join("")
-      let more = g.domains.length > 5 ? `<span class="ghost-more">+${g.domains.length - 5} mais</span>` : ""
-      return `
-      <div class="ghost-row">
-        <div class="ghost-row-left">
-          <span class="ghost-bundle">${g.bundleID}</span>
-          <div class="ghost-domains">${domList}${more}</div>
-        </div>
-        <div class="ghost-row-right">
-          <span class="ghost-hits">${g.hits} hits</span>
-          <span class="ghost-label" data-i18n="ghostNotInUsage">⚠ Ausente no app_usage</span>
-        </div>
-      </div>`
-    }).join("")
-    ghostSection = `
-  <div class="ghost-banner">
-    <div class="ghost-header">
-      <span class="ghost-icon">👻</span>
-      <div class="ghost-title-block">
-        <div class="ghost-title" data-i18n="ghostTitle">Apps com domínios suspeitos — ausentes no app_usage</div>
-        <div class="ghost-sub" data-i18n="ghostSub">Presente no relatório de rede mas não encontrado nos dados de análise</div>
-      </div>
-      <span class="ghost-count">${ghostAppFindings.length}</span>
-    </div>
-    <div class="ghost-rows">${ghostRows}</div>
-    <div class="ghost-hint" data-i18n="ghostHint">⚠ App pode ter sido instalado via sideload ou o arquivo app_usage não cobre o período</div>
-  </div>`
-  }
-
-  for (let k of knownCheatFindings) {
-    let bundleList = k.bundles.map(b => `<span class="bundle">${b}</span>`).join(" ")
-    let indicatorKind = (k.indicator.includes(".") && !k.indicator.match(/^\d+\.\d+/)) ? "domain" : "ip"
-    let indicatorText = indicatorKind === "domain" ? "Domínio" : "IP"
-    criticalCards += `
-    <div class="card critical">
-      <div class="card-header">
-        <span class="badge critical" data-badge-type="known-cheat">&#9888; CRÍTICO — CHEAT CONFIRMADO</span>
-        <span class="conns">${k.hits} conexões</span>
-      </div>
-      <div class="card-domain">${k.indicator}</div>
-      <div class="grid">
-        <div class="row"><span class="label" data-i18n="labelCheat">Cheat</span><span class="val reason" style="color:#ff4444;font-weight:bold">${k.desc}</span></div>
-        <div class="row"><span class="label" data-i18n="labelIndicator">Indicador</span><span class="val" data-i18n-indicator="${indicatorKind}">${indicatorText} detectado no relatório de rede</span></div>
-        ${bundleList ? `<div class="row"><span class="label">Usado por</span><span class="val">${bundleList}</span></div>` : ""}
-      </div>
-    </div>`
-  }
-
-  for (let f of cheatAppFindings) {
-    let suspectDomainSet = new Set(findings.map(f2 => f2.domain))
-    let suspectDomains = f.domains.filter(d => suspectDomainSet.has(d))
-    let suspectRows = suspectDomains.map(d => {
-      let match = findings.find(f2 => f2.domain === d)
-      let info = match ? ` &mdash; ${match.isp} (${match.country})` : ""
-      return `<div class="domain-row"><span class="domain-badge ${match ? match.severity.toLowerCase() : ""}" data-sev="${match ? match.severity : ""}">${match ? (match.severity === "HIGH" ? "SUSPEITO" : "POSSÍVEL") : ""}</span> ${d}${info}</div>`
-    }).join("")
-    criticalCards += `
-    <div class="card critical">
-      <div class="card-header">
-        <span class="badge critical">&#9888; CRÍTICO — APP PROXY/CHEAT</span>
-        <span class="conns">${f.hits} conexões</span>
-      </div>
-      <div class="card-domain">${f.bundleID}</div>
-      <div class="grid">
-        <div class="row"><span class="label">App</span><span class="val reason">${f.desc}</span></div>
-        <div class="row">
-          <span class="label">IPs suspeitos<br><span class="sub">${suspectDomains.length} de ${f.domains.length} domínios</span></span>
-          <span class="val">${suspectRows || '<span class="none">Nenhum IP suspeito detectado</span>'}</span>
-        </div>
-      </div>
-    </div>`
-  }
-
-  let displayFindings = findings
-
-  let cards = ""
-  if (displayFindings.length === 0) {
-    cards = `<div class="ok">&#10003; Nenhum IP VPS / Hosting / Proxy detectado.</div>`
-  } else {
-    for (let f of displayFindings) {
-      let tag = f.tldSuspect ? "DOMÍNIO SUSPEITO" : f.hosting ? "VPS/HOSTING" : f.proxy ? "PROXY/VPN" : "NUVEM"
-      let cls = f.tldSuspect ? "tld-flag" : f.severity === "HIGH" ? "high" : "medium"
-      let sev = f.tldSuspect ? "&#9888; DOMÍNIO SUSPEITO" : f.severity === "HIGH" ? "SUSPEITO" : "POSSÍVEL"
-      let bundleList = f.bundles.map(b => `<span class="bundle">${b}</span>`).join(" ")
-      cards += `
-      <div class="card ${cls}">
-        <div class="card-header">
-          <span class="badge ${cls}">${sev}</span>
-          <span class="conns">${f.hits} conexões</span>
-        </div>
-        <div class="card-domain">${f.domain}</div>
-        <div class="grid">
-          <div class="row"><span class="label">IP</span><span class="val">${f.ip}</span></div>
-          <div class="row"><span class="label" data-i18n="labelCountry">País</span><span class="val">${f.country} / ${f.city}</span></div>
-          <div class="row"><span class="label" data-i18n="labelProvider">Provedor</span><span class="val isp">${f.isp}</span></div>
-          <div class="row"><span class="label">Org</span><span class="val">${f.org}</span></div>
-          ${f.reverse ? `<div class="row"><span class="label">rDNS</span><span class="val rdns">${f.reverse}</span></div>` : ""}
-          ${f.probe ? `<div class="row"><span class="label">HTTP</span><span class="val">
-            ${f.probe.online
-              ? `<span class="http-on">&#9679; Online</span>${f.probe.status ? ` &mdash; HTTP ${f.probe.status}` : ""}${f.probe.banner ? ` &mdash; <span class="http-banner">${f.probe.banner}</span>` : ""}`
-              : `<span class="http-off">&#9679; Offline / Sem resposta</span>`
-            }
-          </span></div>` : ""}
-          <div class="row"><span class="label" data-i18n="labelReason">Motivo</span><span class="val reason" data-reasons='${JSON.stringify(f.reasons)}'>${f.reasons.join("<br>")}</span></div>
-          <div class="row"><span class="label" data-i18n="labelUsedBy">Usado por</span><span class="val">${bundleList}</span></div>
-        </div>
-      </div>`
+    var high = D.findings.filter(function (f) { return f.severity === "HIGH" })
+    var med = D.findings.filter(function (f) { return f.severity === "MEDIUM" })
+    if (!D.findings.length) c.appendChild(h("div", "ok", T("ok")))
+    if (high.length) { c.appendChild(sec("sh-high", "🚫", T("secHigh"), T("secHighSub"), high.length)); high.forEach(function (f) { c.appendChild(findingCard(f)) }) }
+    if (med.length) {
+      if (high.length) c.appendChild(h("div", "divider"))
+      c.appendChild(sec("sh-medium", "⚠", T("secMed"), T("secMedSub"), med.length))
+      med.forEach(function (f) { c.appendChild(findingCard(f)) })
     }
+    c.appendChild(h("div", "footer", T("footer")))
   }
+  render()
+}
 
-  let uptimeBg    = uptimeWarning ? "background:linear-gradient(90deg,#2a1000,#1a0800)" : "background:#0d1b2a"
-  let uptimeDotCl = uptimeWarning ? "background:#ff8800;box-shadow:0 0 6px #ff8800" : "background:#4caf50;box-shadow:0 0 6px #4caf50"
-  let uptimeWarnBadge = uptimeWarning
-    ? `<span style="margin-left:8px;background:#3a1800;color:#ff8800;border:1px solid #ff8800;font-size:9px;padding:2px 7px;border-radius:10px;font-weight:bold" data-i18n="uptimeLess20">&#9888; MENOS DE 20MIN — Relatório pode não cobrir a partida inteira!</span>`
-    : ""
-
-  let rootsWarn = ""
-  if (ipsMeta && ipsMeta.rootsInstalled > 0) {
-    rootsWarn = `
-  <div class="roots-banner">
-    <div class="roots-icon">🔐</div>
-    <div>
-      <div class="roots-label" data-i18n="rootsLabel">Certificado Raiz Suspeito</div>
-      <div class="roots-detail" data-roots-count="${ipsMeta.rootsInstalled}">${ipsMeta.rootsInstalled} certificado${ipsMeta.rootsInstalled > 1 ? "s" : ""} raiz instalado${ipsMeta.rootsInstalled > 1 ? "s" : ""} (roots_installed: ${ipsMeta.rootsInstalled})</div>
-      <div class="roots-hint" data-i18n="rootsHint">Certificados raiz permitem interceptar tráfego HTTPS — padrão de proxy cheat tipo mitmproxy</div>
-    </div>
-  </div>`
-  }
-
-  let ipsSection = ""
-  if (ipsFindings && ipsFindings.length > 0) {
-    let ipsRows = ipsFindings.map(f => `
-      <div class="ips-row ips-row-${f.category || 'warning'}">
-        <div class="ips-row-left">
-          <div class="ips-row-top">
-            <span class="ips-cat-badge ips-cat-${f.category || 'warning'}">${f.category === 'critical' ? '🚨 CRÍTICO' : f.category === 'vpn' ? '🔒 VPN/PROXY' : f.category === 'developer' ? '🛠 DEVELOPER' : '⚠ SUSPEITO'}</span>
-          </div>
-          <span class="ips-bundle">${f.bundleId}</span>
-          <span class="ips-reason" data-reason-key="${encodeURIComponent(f.bundleId)}">${f.reason}</span>
-        </div>
-        <div class="ips-row-right">
-          <span class="ips-version">v${f.version}</span>
-          <span class="ips-badge ${f.eventType === 'launches' ? 'launched' : 'installed'}" data-i18n="${f.eventType === 'launches' ? 'ipsLaunched' : 'ipsInstalled'}">${f.eventType === 'launches' ? '▶ Aberto' : '⬇ Instalado'}</span>
-        </div>
-      </div>`).join("")
-
-    ipsSection = `
-  <div class="ips-banner">
-    <div class="ips-header">
-      <span class="ips-icon">📲</span>
-      <div class="ips-header-text">
-        <div class="ips-title" data-i18n="ipsTitle">Apps Suspeitos Instalados</div>
-        <div class="ips-sub" data-i18n="ipsSub">Detectados no histórico de uso do dispositivo</div>
-      </div>
-      <span class="ips-count">${ipsFindings.length}</span>
-    </div>
-    <div class="ips-rows">${ipsRows}</div>
-    <div class="ips-hint" data-i18n="ipsHint">⚠ Apps encontrados nos dados de análise do iPhone — indicam presença de ferramentas de cheat/jailbreak/proxy</div>
-  </div>`
-  }
-
-  let staleBanner = staleWarning ? `
-  <div class="stale-banner">
-    <div class="stale-left">&#128337;</div>
-    <div>
-      <div class="stale-label">Arquivo possivelmente antigo</div>
-      <div class="stale-time">Último registro: <strong>${staleStr}</strong></div>
-      <div class="stale-hint">Suspeita: arquivo gerado fora do período da partida para esconder atividade.</div>
-    </div>
-  </div>` : ""
-
-  function loginColor(type) {
-    if (type.includes("Facebook"))  return "#1877f2"
-    if (type.includes("Twitter") || type.includes("X")) return "#1da1f2"
-    if (type.includes("Gmail"))     return "#ea4335"
-    if (type.includes("VK"))        return "#4a76a8"
-    return "#556"
-  }
-
-  let ffSessionRows = ffSessions.map((s, i) => {
-    let col = loginColor(s.loginType)
-    let label = i === 0 ? "Última abertura" : i === 1 ? "2ª abertura" : "3ª abertura"
-    return `
-      <div class="ff-session-row">
-        <div class="ff-session-left">
-          <span class="ff-session-num">${label}</span>
-          <span class="ff-session-ts">${s.ts}</span>
-        </div>
-        <span class="ff-login-badge" style="background:${col}22;color:${col};border:1px solid ${col}44">${s.loginType}</span>
-      </div>`
-  }).join("")
-
-  let ffBanner = ffStr ? `
-  <div class="ff-banner">
-    <div class="ff-left">&#128293;</div>
-    <div class="ff-info">
-      <div class="ff-label">${ffVersion || "Free Fire"} — Sessões no período</div>
-      ${ffSessionRows}
-      <div class="ff-sessions">${ffEntries.length} inicializações registradas no período</div>
-      <div class="ff-hint">Se a última abertura foi após a partida &rarr; aplique o W.O!</div>
-    </div>
-  </div>` : ""
-
-  let appStoreBanner = appStoreStr ? `
-  <div class="appstore-banner">
-    <div class="appstore-left">&#128722;</div>
-    <div>
-      <div class="appstore-label">App Store aberta</div>
-      <div class="appstore-time">${appStoreStr}</div>
-      <div class="appstore-hint">Se foi após a partida &rarr; aplique o W.O!</div>
-    </div>
-  </div>` : ""
-
-  let rawHtml = `<!DOCTYPE html>
-<html>
-<head>
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta charset="utf-8">
+// ───────────────────────── Page skeleton ─────────────────────────
+const PAGE_HTML = `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-  * { box-sizing:border-box; margin:0; padding:0; }
-  body { background:#0a0a0f; color:#e0e0e0; font-family:-apple-system,ui-monospace,monospace; font-size:13px; }
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0a0a0f;color:#e0e0e0;font-family:-apple-system,ui-monospace,monospace;font-size:13px}
+[dir=rtl] body{font-family:-apple-system,"Geeza Pro",sans-serif}
+.hero{background:linear-gradient(160deg,#0d1b2a,#0a0a12 70%);border-bottom:1px solid #1a2a3a;padding:28px 16px 20px;text-align:center}
+.hero-eyebrow{font-size:9px;letter-spacing:3px;color:#00e5ff55;text-transform:uppercase;margin-bottom:8px}
+.hero-name{font-size:30px;font-weight:700;color:#fff;margin-bottom:5px;direction:ltr}
+.hero-name span{color:#00e5ff}
+.hero-credits{font-size:11px;color:#557a94;letter-spacing:1.5px;margin-bottom:16px}
+.lang-bar{display:flex;justify-content:center;gap:6px;margin-bottom:14px}
+.lang-btn{background:#0d1520;border:1px solid #1a2a3a;border-radius:20px;color:#556;font-size:11px;padding:5px 14px;cursor:pointer;font-family:inherit;font-weight:600}
+.lang-btn.active{background:#001a22;border-color:#00e5ff;color:#00e5ff}
+.hero-file{font-size:10px;color:#556;word-break:break-all;padding:7px 10px;background:#0d1520;border-radius:7px;border-inline-start:3px solid #00e5ff33;margin-bottom:14px;text-align:start;direction:ltr}
+[dir=rtl] .hero-file{direction:rtl}
+.hero-file strong{color:#00e5ff99}
+.hero-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.hg-card{background:#0d1520;border-radius:8px;padding:9px 12px;border:1px solid #1a2a3a;text-align:start}
+.hg-label{font-size:9px;color:#557;letter-spacing:1px;text-transform:uppercase;margin-bottom:3px}
+.hg-val{font-size:12px;color:#ccd}
+.hg-val.cyan{color:#00e5ff;font-weight:bold;font-size:14px}
+.hg-val.warn{color:#ff8800;font-weight:bold;font-size:13px}
+.hg-card-warn{background:#1a0a00;border-color:#ff880055}
+.hg-card-full{grid-column:1/-1}
+.verdict{padding:14px 16px;border-bottom:1px solid #1a2a3a}
+.verdict.clean{background:#08180f}.verdict.warn{background:#1a1400}.verdict.danger{background:#1c0612}
+.v-title{font-size:16px;font-weight:bold}
+.verdict.clean .v-title{color:#4caf50}.verdict.warn .v-title{color:#ffbb00}.verdict.danger .v-title{color:#ff3388}
+.v-desc{font-size:11px;color:#99a;margin-top:4px;line-height:1.5}
+.uptime-bar{border-bottom:1px solid #1a2a3a;padding:10px 16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#0d1b2a}
+.uptime-bar.warn{background:linear-gradient(90deg,#2a1000,#1a0800)}
+.uptime-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;animation:pulse 2s infinite}
+.uptime-dot.g{background:#4caf50;box-shadow:0 0 6px #4caf50}.uptime-dot.w{background:#ff8800;box-shadow:0 0 6px #ff8800}
+@keyframes pulse{50%{opacity:.35}}
+.uptime-text{font-size:11px;color:#889}.uptime-text strong{color:#fff}
+.uptime-warn{background:#3a1800;color:#ff8800;border:1px solid #ff8800;font-size:9px;padding:2px 7px;border-radius:10px;font-weight:bold}
+.content{padding:16px}
+.banner{display:flex;align-items:flex-start;gap:12px;border-radius:12px;padding:14px;margin-bottom:14px;border:1px solid}
+.banner.col{flex-direction:column}
+.banner.amber{background:#1a1200;border-color:#8a6000}.banner.green{background:#0a1a00;border-color:#2a5500}
+.banner.yellow{background:#1c1800;border-color:#6a5a00}.banner.orange{background:#1a0a00;border-color:#ff880066}
+.banner.purple{background:#1a0a1a;border-color:#440044}.banner.blue{background:#0a0a1a;border-color:#3344aa55}
+.banner.red{background:#1a0606;border-color:#8a0000}
+.b-icon{font-size:24px;flex-shrink:0}
+.b-body{flex:1;min-width:0}
+.b-title{font-size:12px;font-weight:bold;letter-spacing:.3px;margin-bottom:4px}
+.amber .b-title{color:#ffaa00}.green .b-title{color:#5a9900}.yellow .b-title{color:#ffe500}.orange .b-title{color:#ff8800}
+.purple .b-title{color:#dd44ff}.blue .b-title{color:#8899ff}.red .b-title{color:#ff5555}
+.b-main{font-size:13px;color:#ccc;margin:2px 0}.b-main.big{font-size:18px;font-weight:bold;color:#ffe500}
+.b-sub{font-size:10px;color:#667;margin-top:2px}
+.b-hint{font-size:10px;color:#889;margin-top:8px;line-height:1.5}
+.ff-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid #1a2a10}
+.ff-row:first-of-type{border-top:none}
+.ff-left{display:flex;flex-direction:column;gap:1px}
+.ff-num{font-size:9px;color:#779;text-transform:uppercase}.ff-ts{font-size:13px;font-weight:bold;color:#88ff00}
+.ff-login{font-size:9px;font-weight:bold;padding:3px 8px;border-radius:10px;border:1px solid;white-space:nowrap}
+.summary{display:flex;gap:8px;margin-bottom:20px}
+.stat{flex:1;background:#0d1520;border-radius:10px;padding:12px 6px;text-align:center;border:1px solid #1a2a3a}
+.stat .num{font-size:28px;font-weight:bold;line-height:1}
+.c-crit{color:#ff00cc}.c-high{color:#ff5555}.c-med{color:#ffbb00}
+.stat .lbl{font-size:9px;color:#779;margin-top:4px;letter-spacing:1px;text-transform:uppercase}
+.section-header{display:flex;align-items:center;gap:10px;margin:6px 0 14px}
+.sh-icon{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}
+.sh-text{flex:1}.sh-title{font-size:12px;font-weight:bold;text-transform:uppercase}.sh-sub{font-size:10px;color:#779;margin-top:1px}
+.sh-count{font-size:11px;font-weight:bold;padding:3px 10px;border-radius:20px;border:1px solid}
+.sh-critical .sh-icon,.sh-critical .sh-count{background:#2a0035}.sh-critical .sh-title,.sh-critical .sh-count{color:#ff00cc}.sh-critical .sh-count{border-color:#ff00cc44}
+.sh-high .sh-icon,.sh-high .sh-count{background:#2a0808}.sh-high .sh-title,.sh-high .sh-count{color:#ff5555}.sh-high .sh-count{border-color:#ff444444}
+.sh-medium .sh-icon,.sh-medium .sh-count{background:#2a2000}.sh-medium .sh-title,.sh-medium .sh-count{color:#ffbb00}.sh-medium .sh-count{border-color:#ffbb0044}
+.divider{height:1px;background:#1a2a3a;margin:20px 0}
+.card{background:#0d1520;border-radius:12px;margin-bottom:12px;overflow:hidden;border:1px solid #1a2a3a;border-inline-start:4px solid #333}
+.card.critical{border-inline-start-color:#ff00cc;background:#110016;border-color:#2a0035}
+.card.orange{border-inline-start-color:#ff4400;background:#140800;border-color:#3a1500}
+.card.tld-flag{border-inline-start-color:#ff6600;background:#120a00;border-color:#3a1a00}
+.card.high{border-inline-start-color:#ff4444;border-color:#2a0808}
+.card.medium{border-inline-start-color:#ffbb00;border-color:#2a2000}
+.card-header{display:flex;justify-content:space-between;align-items:center;padding:10px 14px 6px}
+.badge{font-size:9px;font-weight:bold;padding:3px 9px;border-radius:20px;border:1px solid}
+.badge.critical{background:#2a0035;color:#ff00cc;border-color:#ff00cc55}
+.badge.orange{background:#1a0800;color:#ff4400;border-color:#ff440055}
+.badge.tld-flag{background:#2a1000;color:#ff6600;border-color:#ff660055}
+.badge.high{background:#2a0808;color:#ff5555;border-color:#ff444455}
+.badge.medium{background:#2a2000;color:#ffbb00;border-color:#ffbb0055}
+.conns{font-size:10px;color:#779}
+.card-domain{font-size:13px;font-weight:bold;color:#fff;padding:0 14px 10px;word-break:break-all;direction:ltr;text-align:start}
+.grid{padding:0 14px 12px}
+.row{display:flex;gap:8px;padding:5px 0;border-top:1px solid #1a2a3a;align-items:flex-start}
+.label{color:#779;min-width:70px;max-width:90px;font-size:10px;padding-top:1px;flex-shrink:0;line-height:1.4}
+.val{color:#bbc;word-break:break-all;flex:1;font-size:11px;line-height:1.5}
+.isp{color:#ffbb00}.reason{color:#ff8a80}.reason.bold{font-weight:bold}.rdns{color:#ce93d8;font-style:italic}
+.http-on{color:#4caf50;font-weight:bold}.http-off{color:#667;font-weight:bold}.http-banner{color:#ff00cc;font-weight:bold;text-transform:uppercase;font-size:10px}
+.none{color:#556}
+.bundle{display:inline-block;background:#0d1520;border-radius:5px;padding:2px 6px;font-size:9px;color:#778;margin:1px;word-break:break-all;border:1px solid #1a2a3a;direction:ltr}
+.domain-row{padding:3px 0;font-size:11px;color:#bbc;word-break:break-all}
+.domain-badge{display:inline-block;font-size:9px;font-weight:bold;padding:1px 5px;border-radius:4px}
+.domain-badge.high{background:#2a0808;color:#ff5555}.domain-badge.medium{background:#2a2000;color:#ffbb00}
+.ips-header{display:flex;align-items:center;gap:10px;margin-bottom:12px;width:100%}
+.ips-head-t{flex:1}
+.ips-count{background:#2a0035;color:#dd44ff;border:1px solid #dd44ff55;font-size:13px;font-weight:bold;padding:3px 10px;border-radius:20px}
+.blue .ips-count{background:#0a0a2a;color:#6677ee;border-color:#3344aa55}
+.ips-rows{display:flex;flex-direction:column;gap:8px;width:100%}
+.ips-row{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;border:1px solid;border-radius:8px;padding:8px 10px}
+.ips-row.critical{background:#1a0010;border-color:#ff004455}.ips-row.vpn{background:#0a0a1a;border-color:#4455ff44}
+.ips-row.developer{background:#0a1a0a;border-color:#44aa4444}.ips-row.warning{background:#1a0a00;border-color:#ff880033}
+.ips-row.ghost{background:#0a0a20;border-color:#222244}
+.ips-left{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
+.ips-right{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0}
+.ips-cat{align-self:flex-start;font-size:9px;font-weight:bold;padding:2px 8px;border-radius:10px;border:1px solid}
+.ips-cat.critical{background:#2a0015;color:#ff3388;border-color:#ff338855}.ips-cat.vpn{background:#0a0a2a;color:#6699ff;border-color:#6699ff55}
+.ips-cat.developer{background:#0a2a0a;color:#44cc44;border-color:#44cc4455}.ips-cat.warning{background:#2a1000;color:#ff8800;border-color:#ff880055}
+.ips-bundle{font-size:11px;font-weight:bold;color:#cc88ff;word-break:break-all;direction:ltr;text-align:start}
+.ips-reason{font-size:10px;color:#a8a;line-height:1.4}
+.ips-ver{font-size:9px;color:#665}
+.ips-badge{font-size:9px;font-weight:bold;padding:2px 7px;border-radius:10px;border:1px solid}
+.ips-badge.launched{background:#1a0035;color:#aa44ff;border-color:#aa44ff55}.ips-badge.installed{background:#002200;color:#44aa44;border-color:#44aa4455}
+.ghost-domains{display:flex;flex-wrap:wrap;gap:4px}
+.ghost-domain{font-size:9px;background:#0d0d30;color:#6677cc;border:1px solid #223;padding:1px 6px;border-radius:8px;direction:ltr}
+.ghost-more{font-size:9px;color:#667}.ghost-hits{font-size:11px;font-weight:bold;color:#6677ee}
+.ghost-label{font-size:9px;color:#778;background:#0a0a1a;padding:2px 6px;border-radius:6px;border:1px solid #223}
+.ok{background:#0a1a10;border:1px solid #1a3020;color:#4caf50;padding:20px;border-radius:12px;text-align:center;font-size:14px;margin-bottom:12px}
+.footer{font-size:10px;color:#556;text-align:center;margin-top:24px;padding-top:14px;border-top:1px solid #1a2a3a}
+</style></head>
+<body><div id="app"></div></body></html>`
 
-  /* HERO */
-  .hero {
-    background: linear-gradient(160deg, #0d1b2a 0%, #0a0a12 70%);
-    border-bottom: 1px solid #1a2a3a;
-    padding: 28px 16px 20px;
-    position: relative; overflow: hidden;
-    text-align: center;
-  }
-  .hero::after {
-    content:""; position:absolute; top:-60px; left:50%; transform:translateX(-50%);
-    width:220px; height:220px;
-    background:radial-gradient(circle, #00e5ff0d 0%, transparent 70%);
-    border-radius:50%; pointer-events:none;
-  }
-  .hero-eyebrow {
-    font-size:9px; letter-spacing:3px; color:#00e5ff55;
-    text-transform:uppercase; margin-bottom:8px;
-  }
-  .hero-name {
-    font-size:30px; font-weight:700; color:#fff;
-    letter-spacing:-0.5px; margin-bottom:5px;
-  }
-  .hero-credits {
-    font-size:11px; color:#3a5a72; letter-spacing:2.5px;
-    margin-bottom:18px; font-weight:500;
-  }
-  .hero-credits .credit-name {
-    color:#557a94;
-    transition: color 0.2s;
-  }
-  .hero-name span { color:#00e5ff; }
-  .hero-file {
-    font-size:10px; color:#556; word-break:break-all;
-    padding:7px 10px; background:#0d1520;
-    border-radius:7px; border-left:3px solid #00e5ff33;
-    margin-bottom:14px; line-height:1.5;
-    text-align:left;
-  }
-  .hero-file strong { color:#00e5ff99; }
-  .hero-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-  .hg-card {
-    background:#0d1520; border-radius:8px;
-    padding:9px 12px; border:1px solid #1a2a3a;
-  }
-  .hg-label { font-size:9px; color:#446; letter-spacing:1px; text-transform:uppercase; margin-bottom:3px; }
-  .hg-val        { font-size:12px; color:#ccd; }
-  .hg-val.cyan   { color:#00e5ff; font-weight:bold; font-size:14px; }
-  .hg-val.warn   { color:#ff8800; font-weight:bold; font-size:13px; }
-  .hg-card-warn  { background:#1a0a00 !important; border-color:#ff880055 !important; }
-  .hg-card-full  { grid-column: 1 / -1; }
-
-  /* LANGUAGE SELECTOR */
-  .lang-bar {
-    display:flex; justify-content:center; gap:6px; margin-bottom:14px;
-  }
-  .lang-btn {
-    background:#0d1520; border:1px solid #1a2a3a; border-radius:20px;
-    color:#556; font-size:10px; letter-spacing:1px; padding:4px 10px;
-    cursor:pointer; font-family:inherit; transition:all 0.2s;
-    text-transform:uppercase; font-weight:600;
-  }
-  .lang-btn:hover { border-color:#00e5ff55; color:#00e5ffaa; }
-  .lang-btn.active { background:#001a22; border-color:#00e5ff; color:#00e5ff; }
-
-  /* UPTIME BAR */
-  .uptime-bar {
-    border-bottom:1px solid #1a2a3a;
-    padding:10px 16px;
-    display:flex; align-items:center; gap:8px; flex-wrap:wrap;
-  }
-  .uptime-dot {
-    width:8px; height:8px; border-radius:50%; flex-shrink:0;
-    animation:pulse 2s infinite;
-  }
-  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.35} }
-  .uptime-text { font-size:11px; color:#889; }
-  .uptime-text strong { color:#fff; }
-
-  /* CONTENT */
-  .content { padding:16px; }
-
-  /* APP STORE BANNER */
-  .appstore-banner {
-    display:flex; align-items:center; gap:14px;
-    background:linear-gradient(135deg,#1c1800,#241f00);
-    border:1px solid #6a5a00; border-radius:12px;
-    padding:14px 16px; margin-bottom:18px;
-  }
-  .appstore-left { font-size:32px; flex-shrink:0; }
-  .appstore-label { font-size:9px; color:#aa9900; letter-spacing:2px; text-transform:uppercase; font-weight:bold; }
-  .appstore-time  { font-size:18px; font-weight:bold; color:#ffe500; margin:3px 0; }
-  .appstore-hint  { font-size:10px; color:#8a7700; }
-
-  /* SUMMARY */
-  .summary { display:flex; gap:8px; margin-bottom:20px; }
-  .stat {
-    flex:1; background:#0d1520; border-radius:10px;
-    padding:12px 6px; text-align:center; border:1px solid #1a2a3a;
-  }
-  .stat .num { font-size:28px; font-weight:bold; line-height:1; }
-  .stat .lbl { font-size:9px; color:#446; margin-top:4px; letter-spacing:1px; text-transform:uppercase; }
-
-  /* SECTION HEADERS */
-  .section-header {
-    display:flex; align-items:center; gap:10px;
-    margin-bottom:14px; margin-top:6px;
-  }
-  .section-header .sh-icon {
-    width:32px; height:32px; border-radius:8px;
-    display:flex; align-items:center; justify-content:center;
-    font-size:16px; flex-shrink:0;
-  }
-  .section-header .sh-text { flex:1; }
-  .section-header .sh-title {
-    font-size:12px; font-weight:bold; letter-spacing:0.5px; text-transform:uppercase;
-  }
-  .section-header .sh-sub { font-size:10px; color:#446; margin-top:1px; }
-  .section-header .sh-count {
-    font-size:11px; font-weight:bold;
-    padding:3px 10px; border-radius:20px;
-  }
-  .sh-critical .sh-icon { background:#2a0035; }
-  .sh-critical .sh-title { color:#ff00cc; }
-  .sh-critical .sh-count { background:#2a0035; color:#ff00cc; border:1px solid #ff00cc44; }
-  .sh-high .sh-icon { background:#2a0808; }
-  .sh-high .sh-title { color:#ff5555; }
-  .sh-high .sh-count { background:#2a0808; color:#ff5555; border:1px solid #ff444444; }
-  .sh-medium .sh-icon { background:#2a2000; }
-  .sh-medium .sh-title { color:#ffbb00; }
-  .sh-medium .sh-count { background:#2a2000; color:#ffbb00; border:1px solid #ffbb0044; }
-  .divider { height:1px; background:#1a2a3a; margin:20px 0; }
-
-  /* CARDS */
-  .card {
-    background:#0d1520; border-radius:12px;
-    margin-bottom:12px; overflow:hidden;
-    border:1px solid #1a2a3a; border-left:4px solid #333;
-  }
-  .card.critical { border-left-color:#ff00cc; background:#110016; border-color:#2a0035; }
-  .card.tld-flag { border-left-color:#ff6600; background:#120a00; border-color:#3a1a00; }
-  .badge.tld-flag{ background:#2a1000; color:#ff6600; border:1px solid #ff660055; }
-  .card.high     { border-left-color:#ff4444; border-color:#2a0808; }
-  .card.medium   { border-left-color:#ffbb00; border-color:#2a2000; }
-  .card-header {
-    display:flex; justify-content:space-between; align-items:center;
-    padding:10px 14px 6px;
-  }
-  .badge {
-    font-size:9px; font-weight:bold;
-    padding:3px 9px; border-radius:20px; letter-spacing:0.5px;
-  }
-  .badge.critical { background:#2a0035; color:#ff00cc; border:1px solid #ff00cc55; }
-  .badge.high     { background:#2a0808; color:#ff5555; border:1px solid #ff444455; }
-  .badge.medium   { background:#2a2000; color:#ffbb00; border:1px solid #ffbb0055; }
-  .conns { font-size:10px; color:#446; }
-  .card-domain {
-    font-size:13px; font-weight:bold; color:#fff;
-    padding:0 14px 10px; word-break:break-all;
-  }
-  .grid { padding:0 14px 12px; }
-  .row {
-    display:flex; gap:8px; padding:5px 0;
-    border-top:1px solid #1a2a3a; align-items:flex-start;
-  }
-  .label { color:#446; min-width:65px; font-size:10px; padding-top:1px; flex-shrink:0; line-height:1.4; }
-  .sub   { color:#334; font-size:9px; }
-  .val   { color:#bbc; word-break:break-all; flex:1; font-size:11px; line-height:1.5; }
-  .isp    { color:#ffbb00; }
-  .reason { color:#ff8a80; }
-  .rdns        { color:#ce93d8; font-style:italic; }
-
-  .ghost-banner {
-    background:linear-gradient(135deg,#0a0a1a,#080814);
-    border:1px solid #3344aa55; border-radius:12px;
-    padding:14px; margin-bottom:12px;
-  }
-  .ghost-header { display:flex; align-items:flex-start; gap:10px; margin-bottom:12px; }
-  .ghost-icon   { font-size:20px; flex-shrink:0; }
-  .ghost-title-block { flex:1; }
-  .ghost-title  { font-size:12px; font-weight:bold; color:#8899ff; letter-spacing:0.5px; }
-  .ghost-sub    { font-size:10px; color:#334466; margin-top:2px; }
-  .ghost-count  { background:#0a0a2a; color:#6677ee; font-size:11px; font-weight:bold; padding:2px 8px; border-radius:10px; border:1px solid #3344aa55; align-self:flex-start; }
-  .ghost-rows   { display:flex; flex-direction:column; gap:8px; margin-bottom:10px; }
-  .ghost-row    { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; background:#0a0a20; border:1px solid #222244; border-radius:8px; padding:10px; }
-  .ghost-row-left  { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; }
-  .ghost-row-right { display:flex; flex-direction:column; align-items:flex-end; gap:4px; flex-shrink:0; }
-  .ghost-bundle { font-size:11px; font-weight:bold; color:#aabbff; word-break:break-all; }
-  .ghost-domains { display:flex; flex-wrap:wrap; gap:4px; }
-  .ghost-domain { font-size:9px; background:#0d0d30; color:#6677cc; border:1px solid #223; padding:1px 6px; border-radius:8px; }
-  .ghost-more   { font-size:9px; color:#445; }
-  .ghost-hits   { font-size:11px; font-weight:bold; color:#6677ee; }
-  .ghost-label  { font-size:9px; color:#334; background:#0a0a1a; padding:2px 6px; border-radius:6px; border:1px solid #223; }
-  .ghost-hint   { font-size:9px; color:#334466; border-top:1px solid #1a1a33; padding-top:8px; }
-
-  .roots-banner {
-    display:flex; align-items:flex-start; gap:12px;
-    background:linear-gradient(135deg,#1a0a00,#120800);
-    border:1px solid #ff880066; border-radius:12px;
-    padding:14px; margin-bottom:12px;
-  }
-  .roots-icon   { font-size:22px; flex-shrink:0; }
-  .roots-label  { font-size:12px; font-weight:bold; color:#ff8800; letter-spacing:0.5px; margin-bottom:3px; }
-  .roots-detail { font-size:13px; color:#ffaa44; font-weight:bold; margin-bottom:4px; }
-  .roots-hint   { font-size:10px; color:#885500; line-height:1.4; }
-
-  .ips-banner {
-    background:linear-gradient(135deg,#1a0a1a,#120010);
-    border:1px solid #440044; border-radius:12px;
-    padding:14px; margin-bottom:12px;
-  }
-  .ips-header {
-    display:flex; align-items:center; gap:10px; margin-bottom:12px;
-  }
-  .ips-icon { font-size:22px; flex-shrink:0; }
-  .ips-header-text { flex:1; }
-  .ips-title { font-size:12px; font-weight:bold; color:#dd44ff; letter-spacing:0.5px; }
-  .ips-sub   { font-size:10px; color:#664466; margin-top:1px; }
-  .ips-count {
-    background:#2a0035; color:#dd44ff; border:1px solid #dd44ff55;
-    font-size:14px; font-weight:bold; padding:4px 10px; border-radius:20px;
-  }
-  .ips-rows  { display:flex; flex-direction:column; gap:8px; margin-bottom:10px; }
-  .ips-row { }
-  .ips-row-critical { background:#1a0010 !important; border-color:#ff004455 !important; }
-  .ips-row-vpn      { background:#0a0a1a !important; border-color:#4455ff44 !important; }
-  .ips-row-developer{ background:#0a1a0a !important; border-color:#44aa4444 !important; }
-  .ips-row-warning  { background:#1a0a00 !important; border-color:#ff880033 !important; }
-  .ips-row-top { margin-bottom:4px; }
-  .ips-cat-badge {
-    display:inline-block; font-size:9px; font-weight:bold;
-    padding:2px 8px; border-radius:10px; letter-spacing:0.5px;
-  }
-  .ips-cat-critical  { background:#2a0015; color:#ff3388; border:1px solid #ff338855; }
-  .ips-cat-vpn       { background:#0a0a2a; color:#6699ff; border:1px solid #6699ff55; }
-  .ips-cat-developer { background:#0a2a0a; color:#44cc44; border:1px solid #44cc4455; }
-  .ips-cat-warning   { background:#2a1000; color:#ff8800; border:1px solid #ff880055; }
-  .ips-row {
-    display:flex; justify-content:space-between; align-items:flex-start; gap:8px;
-    background:#1a001a; border:1px solid #330033; border-radius:8px; padding:8px 10px;
-  }
-  .ips-row-left  { display:flex; flex-direction:column; gap:2px; flex:1; min-width:0; }
-  .ips-row-right { display:flex; flex-direction:column; align-items:flex-end; gap:4px; flex-shrink:0; }
-  .ips-bundle { font-size:11px; font-weight:bold; color:#cc88ff; word-break:break-all; }
-  .ips-reason { font-size:10px; color:#886688; line-height:1.4; }
-  .ips-version { font-size:9px; color:#554455; }
-  .ips-badge {
-    font-size:9px; font-weight:bold; padding:2px 7px; border-radius:10px;
-  }
-  .ips-badge.launched  { background:#1a0035; color:#aa44ff; border:1px solid #aa44ff55; }
-  .ips-badge.installed { background:#002200; color:#44aa44; border:1px solid #44aa4455; }
-  .ips-hint { font-size:9px; color:#553355; line-height:1.4; }
-
-  .stale-banner {
-    display:flex; align-items:flex-start; gap:12px;
-    background:linear-gradient(135deg,#1a1200,#221800);
-    border:1px solid #8a6000; border-radius:12px;
-    padding:12px 16px; margin-bottom:14px;
-  }
-  .stale-left  { font-size:26px; flex-shrink:0; margin-top:2px; }
-  .stale-label { font-size:9px; color:#aa7700; letter-spacing:2px; text-transform:uppercase; font-weight:bold; }
-  .stale-time  { font-size:14px; color:#ffaa00; margin:3px 0; }
-  .stale-time strong { color:#ffd000; }
-  .stale-hint  { font-size:10px; color:#7a5500; line-height:1.4; }
-  .ff-banner {
-    display:flex; align-items:flex-start; gap:14px;
-    background:linear-gradient(135deg,#0a1a00,#0f2200);
-    border:1px solid #2a5500; border-radius:12px;
-    padding:14px 16px; margin-bottom:14px;
-  }
-  .ff-left  { font-size:30px; flex-shrink:0; margin-top:2px; }
-  .ff-info  { flex:1; }
-  .ff-label { font-size:9px; color:#5a9900; letter-spacing:2px; text-transform:uppercase; font-weight:bold; margin-bottom:6px; }
-  .ff-row   { display:flex; align-items:baseline; gap:8px; margin-bottom:2px; }
-  .ff-tag   { font-size:9px; color:#446; min-width:100px; text-transform:uppercase; letter-spacing:0.5px; }
-  .ff-time  { font-size:16px; font-weight:bold; color:#88ff00; }
-  .ff-time-sub { font-size:13px; color:#5a9900; }
-  .ff-sessions { font-size:10px; color:#3a6600; margin-top:6px; }
-  .ff-session-row {
-    display:flex; align-items:center; justify-content:space-between;
-    gap:8px; padding:5px 0; border-top:1px solid #1a2a10;
-  }
-  .ff-session-row:first-of-type { border-top:none; }
-  .ff-session-left { display:flex; flex-direction:column; gap:1px; }
-  .ff-session-num  { font-size:9px; color:#446; text-transform:uppercase; letter-spacing:0.5px; }
-  .ff-session-ts   { font-size:13px; font-weight:bold; color:#88ff00; }
-  .ff-login-badge  {
-    font-size:9px; font-weight:bold; padding:3px 8px;
-    border-radius:10px; white-space:nowrap; flex-shrink:0;
-  }
-  .ff-hint  { font-size:10px; color:#4a7700; margin-top:3px; }
-
-  /* PRE-LOGIN BANNER */
-  .prelim-banner {
-    background:linear-gradient(135deg,#1a0000,#240808);
-    border:1px solid #8a0000; border-radius:12px;
-    padding:14px 16px; margin-bottom:14px;
-  }
-  .prelim-header {
-    display:flex; align-items:center; gap:10px; margin-bottom:12px;
-  }
-  .prelim-icon  { font-size:22px; flex-shrink:0; }
-  .prelim-title { font-size:12px; font-weight:bold; color:#ff4444; letter-spacing:0.3px; }
-  .prelim-sub   { font-size:10px; color:#884444; margin-top:2px; }
-  .prelim-count {
-    margin-left:auto; background:#3a0000; color:#ff4444;
-    border:1px solid #ff444444; font-size:14px; font-weight:bold;
-    padding:4px 12px; border-radius:20px; flex-shrink:0;
-  }
-  .prelim-rows  { display:flex; flex-direction:column; gap:6px; margin-bottom:10px; }
-  .pre-row {
-    background:#0d0505; border-radius:8px;
-    padding:8px 10px; border-left:3px solid #8a0000;
-  }
-  .pre-row-top    { display:flex; align-items:center; gap:6px; margin-bottom:3px; flex-wrap:wrap; }
-  .pre-domain     { font-size:12px; color:#ddc; word-break:break-all; flex:1; }
-  .pre-hits       { font-size:10px; color:#664444; flex-shrink:0; }
-  .pre-row-detail { font-size:10px; color:#664444; line-height:1.4; }
-  .prelim-hint {
-    font-size:10px; color:#884444; padding-top:10px;
-    border-top:1px solid #2a0808; line-height:1.5;
-  }
-  .http-on     { color:#4caf50; font-weight:bold; }
-  .http-off    { color:#555; font-weight:bold; }
-  .http-banner { color:#ff00cc; font-weight:bold; text-transform:uppercase; font-size:10px; }
-  .none   { color:#334; }
-  .bundle {
-    display:inline-block; background:#0d1520; border-radius:5px;
-    padding:2px 6px; font-size:9px; color:#556; margin:1px;
-    word-break:break-all; border:1px solid #1a2a3a;
-  }
-  .domain-row { padding:3px 0; font-size:11px; color:#bbc; word-break:break-all; }
-  .domain-badge {
-    display:inline-block; font-size:9px; font-weight:bold;
-    padding:1px 5px; border-radius:4px; margin-right:4px; vertical-align:middle;
-  }
-  .domain-badge.high   { background:#2a0808; color:#ff5555; }
-  .domain-badge.medium { background:#2a2000; color:#ffbb00; }
-  .ok {
-    background:#0a1a10; border:1px solid #1a3020; color:#4caf50;
-    padding:20px; border-radius:12px; text-align:center; font-size:14px;
-  }
-</style>
-</head>
-<body>
-
-<div class="hero">
-  <div class="hero-eyebrow">Scanner iOS</div>
-  <div class="hero-name">Keller<span>SS</span></div>
-  <div class="hero-credits">por <span class="credit-name">Keller</span> &middot; <span class="credit-name">Samir</span> &middot; <span class="credit-name">Katiau</span></div>
-  <div class="lang-bar">
-    <button class="lang-btn active" id="btn-pt">PT-BR</button>
-    <button class="lang-btn" id="btn-en">EN</button>
-    <button class="lang-btn" id="btn-es">ES</button>
-  </div>
-  <div class="hero-file"><strong>Arquivo:</strong> ${filename}</div>
-  <div class="hero-grid">
-    <div class="hg-card">
-      <div class="hg-label">Início</div>
-      <div class="hg-val">${startStr}</div>
-    </div>
-    <div class="hg-card">
-      <div class="hg-label">Último registro</div>
-      <div class="hg-val">${endStr}</div>
-    </div>
-    <div class="hg-card">
-      <div class="hg-label">Domínios únicos</div>
-      <div class="hg-val cyan">${allDomains.size}</div>
-    </div>
-    <div class="hg-card">
-      <div class="hg-label">Total conexões</div>
-      <div class="hg-val">${netEntries.length}</div>
-    </div>
-    ${ipsMeta && ipsMeta.iosVersion ? `<div class="hg-card${ipsMeta.rootsInstalled > 0 ? "" : " hg-card-full"}">
-      <div class="hg-label" data-i18n="iosVersionLabel">Versão iOS</div>
-      <div class="hg-val cyan">${ipsMeta.iosVersion}</div>
-    </div>` : ""}
-    ${ipsMeta && ipsMeta.rootsInstalled > 0 ? `<div class="hg-card hg-card-warn">
-      <div class="hg-label" data-i18n="rootsCardLabel">⚠ Certificados raiz</div>
-      <div class="hg-val warn">${ipsMeta.rootsInstalled} instalado${ipsMeta.rootsInstalled > 1 ? "s" : ""}</div>
-    </div>` : ""}
-  </div>
-</div>
-
-<div class="uptime-bar" style="${uptimeBg}">
-  <div class="uptime-dot" style="${uptimeDotCl}"></div>
-  <div class="uptime-text">Monitorado há <strong>${uptimeStr}</strong></div>
-  ${uptimeWarnBadge}
-</div>
-
-<div class="content">
-
-  ${staleBanner}
-  ${ffBanner}
-  ${appStoreBanner}
-
-  <div class="summary">
-    <div class="stat">
-      <div class="num" style="color:#ff00cc">${criticalCount}</div>
-      <div class="lbl">Crítico</div>
-    </div>
-    <div class="stat">
-      <div class="num" style="color:#ff5555">${highCount}</div>
-      <div class="lbl">Suspeito</div>
-    </div>
-    <div class="stat">
-      <div class="num" style="color:#ffbb00">${medCount}</div>
-      <div class="lbl">Possível</div>
-    </div>
-  </div>
-
-  ${criticalCount > 0 ? `
-  <div class="section-header sh-critical">
-    <div class="sh-icon">&#9888;</div>
-    <div class="sh-text">
-      <div class="sh-title">Apps Proxy / Cheat Detectados</div>
-      <div class="sh-sub">Aplicativos e infraestrutura conhecida de cheats</div>
-    </div>
-    <div class="sh-count">${criticalCount}</div>
-  </div>
-  ${criticalCards}
-  <div class="divider"></div>` : ""}
-
-  ${highCount > 0 ? `
-  ${rootsWarn}
-  ${ipsSection}
-  ${ghostSection}
-  <div class="section-header sh-high">
-    <div class="sh-icon">&#128683;</div>
-    <div class="sh-text">
-      <div class="sh-title">IPs Suspeitos</div>
-      <div class="sh-sub">VPS / Hosting / Proxy confirmados</div>
-    </div>
-    <div class="sh-count">${highCount}</div>
-  </div>` : ""}
-
-  ${medCount > 0 && highCount > 0 ? "" : highCount === 0 ? `
-  <div class="section-header sh-medium">
-    <div class="sh-icon">&#128308;</div>
-    <div class="sh-text">
-      <div class="sh-title">IPs Possíveis</div>
-      <div class="sh-sub">Infraestrutura cloud / datacenter</div>
-    </div>
-    <div class="sh-count">${medCount}</div>
-  </div>` : ""}
-
-  ${cards}
-
-  ${findings.length > 0 && highCount > 0 && medCount > 0 ? `
-  <div class="divider"></div>
-  <div class="section-header sh-medium">
-    <div class="sh-icon">&#9888;</div>
-    <div class="sh-text">
-      <div class="sh-title">IPs Possíveis</div>
-      <div class="sh-sub">Infraestrutura cloud / datacenter</div>
-    </div>
-    <div class="sh-count">${medCount}</div>
-  </div>` : ""}
-
-</div>
-</body>
-</html>`
-  return rawHtml
-}
-
-function buildLangScript() {
-  return `<script>
-var TRANSLATIONS = {
-  pt: {
-    eyebrow: "Scanner iOS",
-    credits: "por Keller · Samir · Katiau",
-    fileLabel: "Arquivo:",
-    start: "Início",
-    lastRecord: "Último registro",
-    uniqueDomains: "Domínios únicos",
-    totalConns: "Total conexões",
-    monitoredFor: "Monitorado há",
-    criticalLabel: "Crítico",
-    suspectLabel: "Suspeito",
-    possibleLabel: "Possível",
-    appProxyTitle: "Apps Proxy / Cheat Detectados",
-    appProxySub: "Aplicativos conhecidos de interceptação de tráfego",
-    suspectIPsTitle: "IPs Suspeitos",
-    suspectIPsSub: "VPS / Hosting / Proxy confirmados",
-    possibleIPsTitle: "IPs Possíveis",
-    possibleIPsSub: "Infraestrutura cloud / datacenter",
-    labelIP: "IP",
-    labelCountry: "País",
-    labelProvider: "Provedor",
-    labelOrg: "Org",
-    labelRDNS: "rDNS",
-    labelHTTP: "HTTP",
-    labelReason: "Motivo",
-    labelUsedBy: "Usado por",
-    labelApp: "App",
-    labelSuspectIPs: "IPs suspeitos",
-    noneDetected: "Nenhum IP suspeito detectado",
-    noVPS: "✓ Nenhum IP VPS / Hosting / Proxy detectado.",
-    staleLabel: "Arquivo possivelmente antigo",
-    staleHint: "Suspeita: arquivo gerado fora do período da partida para esconder atividade.",
-    ffLabel: "Sessões no período",
-    ffLastOpen: "Última abertura",
-    ffFirstOpen: "Primeira abertura",
-    ffSessions: "inicializações registradas no período",
-    ffHint: "Se a última abertura foi após a partida → aplique o W.O!",
-    appStoreLabel: "App Store aberta",
-    appStoreHint: "Se foi após a partida → aplique o W.O!",
-    uptimeLess20: "MENOS DE 20MIN — Relatório pode não cobrir a partida inteira!",
-    badgeCritical: "⚠ CRÍTICO — APP PROXY/CHEAT",
-    badgeSuspect: "SUSPEITO",
-    badgePossible: "POSSÍVEL",
-    badgeDomainSuspect: "⚠ DOMÍNIO SUSPEITO",
-    of: "de",
-    online: "● Online",
-    offline: "● Offline / Sem resposta",
-    lastRecord2: "Último registro:",
-    conns: "conexões",
-    domains: "domínios",
-    labelCheat: "Cheat",
-    labelIndicator: "Indicador",
-    indicatorDomain: "Domínio detectado no relatório de rede",
-    indicatorIP: "IP detectado no relatório de rede",
-    iosVersionLabel: "Versão iOS",
-    rootsCardLabel: "⚠ Certificados raiz",
-    rootsLabel: "Certificado Raiz Suspeito",
-    rootsDetail1: "certificado raiz instalado",
-    rootsDetailN: "certificados raiz instalados",
-    rootsHint: "Certificados raiz permitem interceptar tráfego HTTPS — padrão de proxy cheat tipo mitmproxy",
-    ipsTitle: "Apps Suspeitos Instalados",
-    ipsSub: "Detectados no histórico de uso do dispositivo",
-    ipsHint: "⚠ Apps encontrados nos dados de análise do iPhone — indicam presença de ferramentas de cheat/jailbreak/proxy",
-    ipsLaunched: "▶ Aberto",
-    ipsInstalled: "⬇ Instalado",
-    badgeKnownCheat: "⚠ CRÍTICO — CHEAT CONFIRMADO",
-    reasonTLD: function(tld){ return "TLD suspeito detectado: \"" + tld + "\" — padrão comum em cheats/proxies"; },
-    reasonWord: function(word){ return "Palavra suspeita no domínio: \"" + word + "\""; },
-    reasonVPS: function(isp){ return "VPS/HOSTING — ISP: " + isp; },
-    reasonProxy: "PROXY / VPN detectado",
-    reasonCF: function(asn){ return "Cloudflare acessado via IP direto — padrão de proxy cheat (" + asn + ")"; },
-    reasonASN: function(asn,desc){ return "ASN de cheat proxy conhecido: " + asn + " — " + desc; },
-    reasonRDNS: function(rdns){ return "rDNS de servidor: " + rdns; },
-    reasonHostinger: function(rdns){ return "Hostinger VPS (padrao cheat proxy BR): " + rdns; },
-    reasonNoRDNS: "Sem rDNS (PTR) — tipico de VPS usado como proxy",
-    reasonOrg: function(kw){ return "Org/ISP associado a hospedagem/cheat proxy: " + kw; },
-  },
-  en: {
-    eyebrow: "iOS Scanner",
-    credits: "by Keller · Samir · Katiau",
-    fileLabel: "File:",
-    start: "Start",
-    lastRecord: "Last record",
-    uniqueDomains: "Unique domains",
-    totalConns: "Total connections",
-    monitoredFor: "Monitored for",
-    criticalLabel: "Critical",
-    suspectLabel: "Suspicious",
-    possibleLabel: "Possible",
-    appProxyTitle: "Proxy / Cheat Apps Detected",
-    appProxySub: "Known traffic interception applications",
-    suspectIPsTitle: "Suspicious IPs",
-    suspectIPsSub: "VPS / Hosting / Confirmed Proxy",
-    possibleIPsTitle: "Possible IPs",
-    possibleIPsSub: "Cloud / datacenter infrastructure",
-    labelIP: "IP",
-    labelCountry: "Country",
-    labelProvider: "Provider",
-    labelOrg: "Org",
-    labelRDNS: "rDNS",
-    labelHTTP: "HTTP",
-    labelReason: "Reason",
-    labelUsedBy: "Used by",
-    labelApp: "App",
-    labelSuspectIPs: "Suspicious IPs",
-    noneDetected: "No suspicious IPs detected",
-    noVPS: "✓ No VPS / Hosting / Proxy IPs detected.",
-    staleLabel: "File possibly outdated",
-    staleHint: "Suspicion: file generated outside the match period to hide activity.",
-    ffLabel: "Sessions in period",
-    ffLastOpen: "Last opened",
-    ffFirstOpen: "First opened",
-    ffSessions: "startups recorded in the period",
-    ffHint: "If last opened after the match → apply W.O!",
-    appStoreLabel: "App Store opened",
-    appStoreHint: "If it was after the match → apply W.O!",
-    uptimeLess20: "LESS THAN 20MIN — Report may not cover the entire match!",
-    badgeCritical: "⚠ CRITICAL — PROXY/CHEAT APP",
-    badgeSuspect: "SUSPICIOUS",
-    badgePossible: "POSSIBLE",
-    badgeDomainSuspect: "⚠ SUSPICIOUS DOMAIN",
-    of: "of",
-    online: "● Online",
-    offline: "● Offline / No response",
-    lastRecord2: "Last record:",
-    conns: "connections",
-    domains: "domains",
-    labelCheat: "Cheat",
-    labelIndicator: "Indicator",
-    indicatorDomain: "Domain detected in network report",
-    indicatorIP: "IP detected in network report",
-    iosVersionLabel: "iOS Version",
-    rootsCardLabel: "⚠ Root certificates",
-    rootsLabel: "Suspicious Root Certificate",
-    rootsDetail1: "root certificate installed",
-    rootsDetailN: "root certificates installed",
-    rootsHint: "Root certificates allow HTTPS traffic interception — common pattern in mitmproxy-type cheat tools",
-    ipsTitle: "Suspicious Apps Installed",
-    ipsSub: "Detected in device usage history",
-    ipsHint: "⚠ Apps found in iPhone analytics data — indicate presence of cheat/jailbreak/proxy tools",
-    ipsLaunched: "▶ Opened",
-    ipsInstalled: "⬇ Installed",
-    badgeKnownCheat: "⚠ CRITICAL — CONFIRMED CHEAT",
-    reasonTLD: function(tld){ return "Suspicious TLD detected: \"" + tld + "\" — common pattern in cheats/proxies"; },
-    reasonWord: function(word){ return "Suspicious word in domain: \"" + word + "\""; },
-    reasonVPS: function(isp){ return "VPS/HOSTING — ISP: " + isp; },
-    reasonProxy: "PROXY / VPN detected",
-    reasonCF: function(asn){ return "Cloudflare accessed via direct IP — cheat proxy pattern (" + asn + ")"; },
-    reasonASN: function(asn,desc){ return "Known cheat proxy ASN: " + asn + " — " + desc; },
-    reasonRDNS: function(rdns){ return "Server rDNS: " + rdns; },
-    reasonHostinger: function(rdns){ return "Hostinger VPS (known BR cheat proxy pattern): " + rdns; },
-    reasonNoRDNS: "No rDNS (PTR) — typical of VPS used as proxy",
-    reasonOrg: function(kw){ return "Org/ISP associated with hosting/cheat proxy: " + kw; },
-  },
-  es: {
-    eyebrow: "Scanner iOS",
-    credits: "por Keller · Samir · Katiau",
-    fileLabel: "Archivo:",
-    start: "Inicio",
-    lastRecord: "Último registro",
-    uniqueDomains: "Dominios únicos",
-    totalConns: "Total conexiones",
-    monitoredFor: "Monitoreado hace",
-    criticalLabel: "Crítico",
-    suspectLabel: "Sospechoso",
-    possibleLabel: "Posible",
-    appProxyTitle: "Apps Proxy / Cheat Detectadas",
-    appProxySub: "Aplicaciones conocidas de interceptación de tráfico",
-    suspectIPsTitle: "IPs Sospechosas",
-    suspectIPsSub: "VPS / Hosting / Proxy confirmados",
-    possibleIPsTitle: "IPs Posibles",
-    possibleIPsSub: "Infraestructura cloud / datacenter",
-    labelIP: "IP",
-    labelCountry: "País",
-    labelProvider: "Proveedor",
-    labelOrg: "Org",
-    labelRDNS: "rDNS",
-    labelHTTP: "HTTP",
-    labelReason: "Motivo",
-    labelUsedBy: "Usado por",
-    labelApp: "App",
-    labelSuspectIPs: "IPs sospechosas",
-    noneDetected: "Ninguna IP sospechosa detectada",
-    noVPS: "✓ Ninguna IP VPS / Hosting / Proxy detectada.",
-    staleLabel: "Archivo posiblemente antiguo",
-    staleHint: "Sospecha: archivo generado fuera del período del partido para ocultar actividad.",
-    ffLabel: "Sesiones en el período",
-    ffLastOpen: "Última apertura",
-    ffFirstOpen: "Primera apertura",
-    ffSessions: "inicializaciones registradas en el período",
-    ffHint: "Si la última apertura fue después del partido → ¡aplica el W.O!",
-    appStoreLabel: "App Store abierta",
-    appStoreHint: "Si fue después del partido → ¡aplica el W.O!",
-    uptimeLess20: "MENOS DE 20MIN — ¡El informe puede no cubrir toda la partida!",
-    badgeCritical: "⚠ CRÍTICO — APP PROXY/CHEAT",
-    badgeSuspect: "SOSPECHOSO",
-    badgePossible: "POSIBLE",
-    badgeDomainSuspect: "⚠ DOMINIO SOSPECHOSO",
-    of: "de",
-    online: "● En línea",
-    offline: "● Sin conexión / Sin respuesta",
-    lastRecord2: "Último registro:",
-    conns: "conexiones",
-    domains: "dominios",
-    labelCheat: "Cheat",
-    labelIndicator: "Indicador",
-    indicatorDomain: "Dominio detectado en el informe de red",
-    indicatorIP: "IP detectada en el informe de red",
-    iosVersionLabel: "Versión iOS",
-    rootsCardLabel: "⚠ Certificados raíz",
-    rootsLabel: "Certificado Raíz Sospechoso",
-    rootsDetail1: "certificado raíz instalado",
-    rootsDetailN: "certificados raíz instalados",
-    rootsHint: "Los certificados raíz permiten interceptar tráfico HTTPS — patrón común en cheats tipo mitmproxy",
-    ipsTitle: "Apps Sospechosas Instaladas",
-    ipsSub: "Detectadas en el historial de uso del dispositivo",
-    ipsHint: "⚠ Apps encontradas en los datos de análisis del iPhone — indican presencia de herramientas de cheat/jailbreak/proxy",
-    ipsLaunched: "▶ Abierta",
-    ipsInstalled: "⬇ Instalada",
-    badgeKnownCheat: "⚠ CRÍTICO — CHEAT CONFIRMADO",
-    reasonTLD: function(tld){ return "TLD sospechoso detectado: \"" + tld + "\" — patrón común en cheats/proxies"; },
-    reasonWord: function(word){ return "Palabra sospechosa en el dominio: \"" + word + "\""; },
-    reasonVPS: function(isp){ return "VPS/HOSTING — ISP: " + isp; },
-    reasonProxy: "PROXY / VPN detectado",
-    reasonCF: function(asn){ return "Cloudflare accedido vía IP directa — patrón de proxy cheat (" + asn + ")"; },
-    reasonASN: function(asn,desc){ return "ASN de proxy cheat conocido: " + asn + " — " + desc; },
-    reasonRDNS: function(rdns){ return "rDNS de servidor: " + rdns; },
-    reasonHostinger: function(rdns){ return "Hostinger VPS (patrón proxy cheat BR conocido): " + rdns; },
-    reasonNoRDNS: "Sin rDNS (PTR) — típico de VPS usado como proxy",
-    reasonOrg: function(kw){ return "Org/ISP asociado a hosting/proxy cheat: " + kw; },
-  }
-};
-
-function setLang(lang) {
-  const t = TRANSLATIONS[lang];
-  if (!t) return;
-
-  ['pt','en','es'].forEach(function(l) {
-    var btn = document.getElementById('btn-' + l);
-    if (btn) btn.classList.toggle('active', l === lang);
-  });
-
-  function q(sel) { return Array.from(document.querySelectorAll(sel)); }
-
-  q('.hero-eyebrow').forEach(function(el){ el.textContent = t.eyebrow; });
-  q('.hero-credits').forEach(function(el){ el.textContent = t.credits; });
-  q('.hero-file strong').forEach(function(el){ el.textContent = t.fileLabel; });
-
-  var hgLabels = q('.hg-label');
-  ['start','lastRecord','uniqueDomains','totalConns'].forEach(function(k,i){
-    if (hgLabels[i]) hgLabels[i].textContent = t[k];
-  });
-
-  // data-i18n generic handler
-  q('[data-i18n]').forEach(function(el){
-    var key = el.getAttribute('data-i18n');
-    if (t[key] && typeof t[key] === 'string') el.textContent = t[key];
-  });
-
-  // indicator value (domain vs IP)
-  q('[data-i18n-indicator]').forEach(function(el){
-    var kind = el.getAttribute('data-i18n-indicator');
-    el.textContent = kind === 'domain' ? t.indicatorDomain : t.indicatorIP;
-  });
-
-  // roots-detail with count
-  q('[data-roots-count]').forEach(function(el){
-    var n = parseInt(el.getAttribute('data-roots-count'), 10);
-    var label = n > 1 ? t.rootsDetailN : t.rootsDetail1;
-    el.textContent = n + ' ' + label + ' (roots_installed: ' + n + ')';
-  });
-
-  // domain-badge inline SUSPEITO/POSSÍVEL
-  q('[data-sev]').forEach(function(el){
-    var sev = el.getAttribute('data-sev');
-    if (sev === 'HIGH') el.textContent = t.badgeSuspect;
-    else if (sev === 'MEDIUM') el.textContent = t.badgePossible;
-  });
-
-  // reasons translation via data-reasons
-  q('[data-reasons]').forEach(function(el){
-    try {
-      var reasons = JSON.parse(el.getAttribute('data-reasons'));
-      var translated = reasons.map(function(r) {
-        // match each reason pattern and translate
-        var m;
-        if ((m = r.match(/TLD suspeito detectado: "([^"]+)"/)) || (m = r.match(/Suspicious TLD detected: "([^"]+)"/)) || (m = r.match(/TLD sospechoso detectado: "([^"]+)"/))) return t.reasonTLD(m[1]);
-        if ((m = r.match(/Palavra suspeita no domínio: "([^"]+)"/)) || (m = r.match(/Suspicious word in domain: "([^"]+)"/)) || (m = r.match(/Palabra sospechosa en el dominio: "([^"]+)"/))) return t.reasonWord(m[1]);
-        if ((m = r.match(/VPS\/HOSTING — ISP: (.+)/))) return t.reasonVPS(m[1]);
-        if (r.match(/PROXY \/ VPN/)) return t.reasonProxy;
-        if ((m = r.match(/Cloudflare[^(]+\((\w+)\)/))) return t.reasonCF(m[1]);
-        if ((m = r.match(/ASN[^:]+: (\w+) — (.+)/))) return t.reasonASN(m[1], m[2]);
-        if ((m = r.match(/Hostinger VPS[^:]+: (.+)/))) return t.reasonHostinger(m[1]);
-        if ((m = r.match(/rDNS de servidor: (.+)/) || r.match(/Server rDNS: (.+)/))) return t.reasonRDNS(m[1]);
-        if (r.match(/Sem rDNS|No rDNS|Sin rDNS/)) return t.reasonNoRDNS;
-        if ((m = r.match(/Org\/ISP[^:]+: (.+)/) || r.match(/Org\/ISP[^:]+: (.+)/))) return t.reasonOrg(m[1]);
-        return r; // fallback: keep original
-      });
-      el.innerHTML = translated.join('<br>');
-    } catch(e) {}
-  });
-
-  q('.uptime-text').forEach(function(el){
-    var strong = el.querySelector('strong');
-    if (strong) {
-      var val = strong.textContent;
-      while (el.firstChild) el.removeChild(el.firstChild);
-      el.appendChild(document.createTextNode(t.monitoredFor + ' '));
-      var ns = document.createElement('strong');
-      ns.textContent = val;
-      el.appendChild(ns);
-    }
-  });
-
-  q('.uptime-bar span').forEach(function(el){
-    if (el.style && el.style.marginLeft) el.innerHTML = '&#9888; ' + t.uptimeLess20;
-  });
-
-  var statLabels = q('.stat .lbl');
-  ['criticalLabel','suspectLabel','possibleLabel'].forEach(function(k,i){
-    if (statLabels[i]) statLabels[i].textContent = t[k];
-  });
-
-  q('.section-header').forEach(function(sh){
-    var title = sh.querySelector('.sh-title');
-    var sub   = sh.querySelector('.sh-sub');
-    if (!title) return;
-    if (sh.classList.contains('sh-critical')) {
-      title.textContent = t.appProxyTitle;
-      if (sub) sub.textContent = t.appProxySub;
-    } else if (sh.classList.contains('sh-high')) {
-      title.textContent = t.suspectIPsTitle;
-      if (sub) sub.textContent = t.suspectIPsSub;
-    } else if (sh.classList.contains('sh-medium')) {
-      title.textContent = t.possibleIPsTitle;
-      if (sub) sub.textContent = t.possibleIPsSub;
-    }
-  });
-
-  q('.stale-label').forEach(function(el){ el.textContent = t.staleLabel; });
-  q('.stale-hint').forEach(function(el){ el.textContent = t.staleHint; });
-  q('.stale-time').forEach(function(el){
-    var strong = el.querySelector('strong');
-    if (strong) {
-      var tv = strong.textContent;
-      while (el.firstChild) el.removeChild(el.firstChild);
-      el.appendChild(document.createTextNode(t.lastRecord2 + ' '));
-      var ns2 = document.createElement('strong');
-      ns2.textContent = tv;
-      el.appendChild(ns2);
-    }
-  });
-
-  q('.ff-label').forEach(function(el){
-    var version = el.textContent.indexOf('MAX') !== -1 ? 'Free Fire MAX' : 'Free Fire';
-    el.textContent = version + ' — ' + t.ffLabel;
-  });
-  var ffTags = q('.ff-tag');
-  [t.ffLastOpen, t.ffFirstOpen].forEach(function(v,i){
-    if (ffTags[i]) ffTags[i].textContent = v;
-  });
-  q('.ff-sessions').forEach(function(el){
-    var num = el.textContent.match(/\d+/);
-    if (num) el.textContent = num[0] + ' ' + t.ffSessions;
-  });
-  q('.ff-hint').forEach(function(el){ el.textContent = t.ffHint; });
-
-  q('.appstore-label').forEach(function(el){ el.textContent = t.appStoreLabel; });
-  q('.appstore-hint').forEach(function(el){ el.textContent = t.appStoreHint; });
-
-  q('.ok').forEach(function(el){ el.textContent = t.noVPS; });
-
-  var labelMap = {
-    'IP': 'labelIP',
-    'País': 'labelCountry', 'Country': 'labelCountry', 'País': 'labelCountry',
-    'Provedor': 'labelProvider', 'Provider': 'labelProvider', 'Proveedor': 'labelProvider',
-    'Org': 'labelOrg',
-    'rDNS': 'labelRDNS',
-    'HTTP': 'labelHTTP',
-    'Motivo': 'labelReason', 'Reason': 'labelReason', 'Motivo': 'labelReason',
-    'Usado por': 'labelUsedBy', 'Used by': 'labelUsedBy', 'Usado por': 'labelUsedBy',
-    'App': 'labelApp',
-    'Cheat': 'labelCheat',
-    'Indicador': 'labelIndicator', 'Indicator': 'labelIndicator',
-  };
-
-  q('.card').forEach(function(card){
-    var badge = card.querySelector('.badge');
-    var connsEl = card.querySelector('.conns');
-    if (connsEl) {
-      var num = connsEl.textContent.match(/\d+/);
-      if (num) connsEl.textContent = num[0] + ' ' + t.conns;
-    }
-    if (badge) {
-      if (badge.classList.contains('critical')) {
-        badge.innerHTML = badge.getAttribute('data-badge-type') === 'known-cheat' ? t.badgeKnownCheat : t.badgeCritical;
-      }
-      else if (badge.classList.contains('tld-flag')) badge.innerHTML = t.badgeDomainSuspect;
-      else if (badge.classList.contains('high')) badge.textContent = t.badgeSuspect;
-      else if (badge.classList.contains('medium')) badge.textContent = t.badgePossible;
-    }
-    card.querySelectorAll('.label').forEach(function(lbl){
-      var sub = lbl.querySelector('.sub');
-      if (sub) {
-        var fn = lbl.childNodes[0];
-        if (fn && fn.nodeType === 3) fn.textContent = t.labelSuspectIPs + ' ';
-        var nums = sub.textContent.match(/\d+/g);
-        if (nums && nums.length >= 2) sub.textContent = nums[0] + ' ' + t.of + ' ' + nums[1] + ' ' + t.domains;
-        return;
-      }
-      var txt = lbl.textContent.trim();
-      var key = labelMap[txt];
-      if (key && t[key]) lbl.textContent = t[key];
-    });
-    card.querySelectorAll('.none').forEach(function(el){ el.textContent = t.noneDetected; });
-    card.querySelectorAll('.val').forEach(function(el){
-      if (el.textContent.indexOf('Online') !== -1 || el.textContent.indexOf('Offline') !== -1 || el.textContent.indexOf('línea') !== -1 || el.textContent.indexOf('conexión') !== -1) {
-        el.innerHTML = el.innerHTML
-          .replace(/●\s*(En línea|Online)/g, t.online)
-          .replace(/●\s*(Sin conexión[^<]*|Offline[^<]*)/g, t.offline);
-      }
-    });
-  });
-}
-window.setLang = setLang;
-
-(function() {
-  function bindLangButtons() {
-    var langs = ['pt', 'en', 'es'];
-    langs.forEach(function(l) {
-      var btn = document.getElementById('btn-' + l);
-      if (btn) {
-        btn.addEventListener('click', function(e) {
-          e.preventDefault();
-          setLang(l);
-        });
-      }
-    });
-  }
-
-  function tryBind(attempts) {
-    var btn = document.getElementById('btn-pt');
-    if (btn) {
-      bindLangButtons();
-    } else if (attempts > 0) {
-      setTimeout(function() { tryBind(attempts - 1); }, 100);
-    }
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function() { tryBind(10); });
-  } else {
-    tryBind(10);
-  }
-})();
-<\/script>`;
-}
-
-async function showResult(html) {
+async function showResult(data) {
   let wv = new WebView()
-  await wv.loadHTML(html, "http://localhost")
-  let langScript = `var TRANSLATIONS = {
-  pt: {
-    eyebrow: "Scanner iOS",
-    credits: "por Keller · Samir · Katiau",
-    fileLabel: "Arquivo:",
-    start: "Início",
-    lastRecord: "Último registro",
-    uniqueDomains: "Domínios únicos",
-    totalConns: "Total conexões",
-    monitoredFor: "Monitorado há",
-    criticalLabel: "Crítico",
-    suspectLabel: "Suspeito",
-    possibleLabel: "Possível",
-    appProxyTitle: "Apps Proxy / Cheat Detectados",
-    appProxySub: "Aplicativos conhecidos de interceptação de tráfego",
-    suspectIPsTitle: "IPs Suspeitos",
-    suspectIPsSub: "VPS / Hosting / Proxy confirmados",
-    possibleIPsTitle: "IPs Possíveis",
-    possibleIPsSub: "Infraestrutura cloud / datacenter",
-    labelIP: "IP",
-    labelCountry: "País",
-    labelProvider: "Provedor",
-    labelOrg: "Org",
-    labelRDNS: "rDNS",
-    labelHTTP: "HTTP",
-    labelReason: "Motivo",
-    labelUsedBy: "Usado por",
-    labelApp: "App",
-    labelSuspectIPs: "IPs suspeitos",
-    noneDetected: "Nenhum IP suspeito detectado",
-    noVPS: "✓ Nenhum IP VPS / Hosting / Proxy detectado.",
-    staleLabel: "Arquivo possivelmente antigo",
-    staleHint: "Suspeita: arquivo gerado fora do período da partida para esconder atividade.",
-    ffLabel: "Sessões no período",
-    ffLastOpen: "Última abertura",
-    ffFirstOpen: "Primeira abertura",
-    ffSessions: "inicializações registradas no período",
-    ffHint: "Se a última abertura foi após a partida → aplique o W.O!",
-    appStoreLabel: "App Store aberta",
-    appStoreHint: "Se foi após a partida → aplique o W.O!",
-    uptimeLess20: "MENOS DE 20MIN — Relatório pode não cobrir a partida inteira!",
-    badgeCritical: "⚠ CRÍTICO — APP PROXY/CHEAT",
-    badgeSuspect: "SUSPEITO",
-    badgePossible: "POSSÍVEL",
-    badgeDomainSuspect: "⚠ DOMÍNIO SUSPEITO",
-    of: "de",
-    online: "● Online",
-    offline: "● Offline / Sem resposta",
-    lastRecord2: "Último registro:",
-    conns: "conexões",
-    domains: "domínios",
-    labelCheat: "Cheat",
-    labelIndicator: "Indicador",
-    indicatorDomain: "Domínio detectado no relatório de rede",
-    indicatorIP: "IP detectado no relatório de rede",
-    iosVersionLabel: "Versão iOS",
-    rootsCardLabel: "⚠ Certificados raiz",
-    rootsLabel: "Certificado Raiz Suspeito",
-    rootsDetail1: "certificado raiz instalado",
-    rootsDetailN: "certificados raiz instalados",
-    rootsHint: "Certificados raiz permitem interceptar tráfego HTTPS — padrão de proxy cheat tipo mitmproxy",
-    ipsTitle: "Apps Suspeitos Instalados",
-    ipsSub: "Detectados no histórico de uso do dispositivo",
-    ipsHint: "⚠ Apps encontrados nos dados de análise do iPhone — indicam presença de ferramentas de cheat/jailbreak/proxy",
-    ipsLaunched: "▶ Aberto",
-    ipsInstalled: "⬇ Instalado",
-    badgeKnownCheat: "⚠ CRÍTICO — CHEAT CONFIRMADO",
-    reasonTLD: function(tld){ return "TLD suspeito detectado: \\"" + tld + "\\" — padrão comum em cheats/proxies"; },
-    reasonWord: function(word){ return "Palavra suspeita no domínio: \\"" + word + "\\""; },
-    reasonVPS: function(isp){ return "VPS/HOSTING — ISP: " + isp; },
-    reasonProxy: "PROXY / VPN detectado",
-    reasonCF: function(asn){ return "Cloudflare acessado via IP direto — padrão de proxy cheat (" + asn + ")"; },
-    reasonASN: function(asn,desc){ return "ASN de cheat proxy conhecido: " + asn + " — " + desc; },
-    reasonRDNS: function(rdns){ return "rDNS de servidor: " + rdns; },
-    reasonHostinger: function(rdns){ return "Hostinger VPS (padrao cheat proxy BR): " + rdns; },
-    reasonNoRDNS: "Sem rDNS (PTR) — tipico de VPS usado como proxy",
-    reasonOrg: function(kw){ return "Org/ISP associado a hospedagem/cheat proxy: " + kw; },
-  },
-  en: {
-    eyebrow: "iOS Scanner",
-    credits: "by Keller · Samir · Katiau",
-    fileLabel: "File:",
-    start: "Start",
-    lastRecord: "Last record",
-    uniqueDomains: "Unique domains",
-    totalConns: "Total connections",
-    monitoredFor: "Monitored for",
-    criticalLabel: "Critical",
-    suspectLabel: "Suspicious",
-    possibleLabel: "Possible",
-    appProxyTitle: "Proxy / Cheat Apps Detected",
-    appProxySub: "Known traffic interception applications",
-    suspectIPsTitle: "Suspicious IPs",
-    suspectIPsSub: "VPS / Hosting / Confirmed Proxy",
-    possibleIPsTitle: "Possible IPs",
-    possibleIPsSub: "Cloud / datacenter infrastructure",
-    labelIP: "IP",
-    labelCountry: "Country",
-    labelProvider: "Provider",
-    labelOrg: "Org",
-    labelRDNS: "rDNS",
-    labelHTTP: "HTTP",
-    labelReason: "Reason",
-    labelUsedBy: "Used by",
-    labelApp: "App",
-    labelSuspectIPs: "Suspicious IPs",
-    noneDetected: "No suspicious IPs detected",
-    noVPS: "✓ No VPS / Hosting / Proxy IPs detected.",
-    staleLabel: "File possibly outdated",
-    staleHint: "Suspicion: file generated outside the match period to hide activity.",
-    ffLabel: "Sessions in period",
-    ffLastOpen: "Last opened",
-    ffFirstOpen: "First opened",
-    ffSessions: "startups recorded in the period",
-    ffHint: "If last opened after the match → apply W.O!",
-    appStoreLabel: "App Store opened",
-    appStoreHint: "If it was after the match → apply W.O!",
-    uptimeLess20: "LESS THAN 20MIN — Report may not cover the entire match!",
-    badgeCritical: "⚠ CRITICAL — PROXY/CHEAT APP",
-    badgeSuspect: "SUSPICIOUS",
-    badgePossible: "POSSIBLE",
-    badgeDomainSuspect: "⚠ SUSPICIOUS DOMAIN",
-    of: "of",
-    online: "● Online",
-    offline: "● Offline / No response",
-    lastRecord2: "Last record:",
-    conns: "connections",
-    domains: "domains",
-    labelCheat: "Cheat",
-    labelIndicator: "Indicator",
-    indicatorDomain: "Domain detected in network report",
-    indicatorIP: "IP detected in network report",
-    iosVersionLabel: "iOS Version",
-    rootsCardLabel: "⚠ Root certificates",
-    rootsLabel: "Suspicious Root Certificate",
-    rootsDetail1: "root certificate installed",
-    rootsDetailN: "root certificates installed",
-    rootsHint: "Root certificates allow HTTPS traffic interception — common pattern in mitmproxy-type cheat tools",
-    ipsTitle: "Suspicious Apps Installed",
-    ipsSub: "Detected in device usage history",
-    ipsHint: "⚠ Apps found in iPhone analytics data — indicate presence of cheat/jailbreak/proxy tools",
-    ipsLaunched: "▶ Opened",
-    ipsInstalled: "⬇ Installed",
-    badgeKnownCheat: "⚠ CRITICAL — CONFIRMED CHEAT",
-    reasonTLD: function(tld){ return "Suspicious TLD detected: \\"" + tld + "\\" — common pattern in cheats/proxies"; },
-    reasonWord: function(word){ return "Suspicious word in domain: \\"" + word + "\\""; },
-    reasonVPS: function(isp){ return "VPS/HOSTING — ISP: " + isp; },
-    reasonProxy: "PROXY / VPN detected",
-    reasonCF: function(asn){ return "Cloudflare accessed via direct IP — cheat proxy pattern (" + asn + ")"; },
-    reasonASN: function(asn,desc){ return "Known cheat proxy ASN: " + asn + " — " + desc; },
-    reasonRDNS: function(rdns){ return "Server rDNS: " + rdns; },
-    reasonHostinger: function(rdns){ return "Hostinger VPS (known BR cheat proxy pattern): " + rdns; },
-    reasonNoRDNS: "No rDNS (PTR) — typical of VPS used as proxy",
-    reasonOrg: function(kw){ return "Org/ISP associated with hosting/cheat proxy: " + kw; },
-  },
-  es: {
-    eyebrow: "Scanner iOS",
-    credits: "por Keller · Samir · Katiau",
-    fileLabel: "Archivo:",
-    start: "Inicio",
-    lastRecord: "Último registro",
-    uniqueDomains: "Dominios únicos",
-    totalConns: "Total conexiones",
-    monitoredFor: "Monitoreado hace",
-    criticalLabel: "Crítico",
-    suspectLabel: "Sospechoso",
-    possibleLabel: "Posible",
-    appProxyTitle: "Apps Proxy / Cheat Detectadas",
-    appProxySub: "Aplicaciones conocidas de interceptación de tráfico",
-    suspectIPsTitle: "IPs Sospechosas",
-    suspectIPsSub: "VPS / Hosting / Proxy confirmados",
-    possibleIPsTitle: "IPs Posibles",
-    possibleIPsSub: "Infraestructura cloud / datacenter",
-    labelIP: "IP",
-    labelCountry: "País",
-    labelProvider: "Proveedor",
-    labelOrg: "Org",
-    labelRDNS: "rDNS",
-    labelHTTP: "HTTP",
-    labelReason: "Motivo",
-    labelUsedBy: "Usado por",
-    labelApp: "App",
-    labelSuspectIPs: "IPs sospechosas",
-    noneDetected: "Ninguna IP sospechosa detectada",
-    noVPS: "✓ Ninguna IP VPS / Hosting / Proxy detectada.",
-    staleLabel: "Archivo posiblemente antiguo",
-    staleHint: "Sospecha: archivo generado fuera del período del partido para ocultar actividad.",
-    ffLabel: "Sesiones en el período",
-    ffLastOpen: "Última apertura",
-    ffFirstOpen: "Primera apertura",
-    ffSessions: "inicializaciones registradas en el período",
-    ffHint: "Si la última apertura fue después del partido → ¡aplica el W.O!",
-    appStoreLabel: "App Store abierta",
-    appStoreHint: "Si fue después del partido → ¡aplica el W.O!",
-    uptimeLess20: "MENOS DE 20MIN — ¡El informe puede no cubrir toda la partida!",
-    badgeCritical: "⚠ CRÍTICO — APP PROXY/CHEAT",
-    badgeSuspect: "SOSPECHOSO",
-    badgePossible: "POSIBLE",
-    badgeDomainSuspect: "⚠ DOMINIO SOSPECHOSO",
-    of: "de",
-    online: "● En línea",
-    offline: "● Sin conexión / Sin respuesta",
-    lastRecord2: "Último registro:",
-    conns: "conexiones",
-    domains: "dominios",
-    labelCheat: "Cheat",
-    labelIndicator: "Indicador",
-    indicatorDomain: "Dominio detectado en el informe de red",
-    indicatorIP: "IP detectada en el informe de red",
-    iosVersionLabel: "Versión iOS",
-    rootsCardLabel: "⚠ Certificados raíz",
-    rootsLabel: "Certificado Raíz Sospechoso",
-    rootsDetail1: "certificado raíz instalado",
-    rootsDetailN: "certificados raíz instalados",
-    rootsHint: "Los certificados raíz permiten interceptar tráfico HTTPS — patrón común en cheats tipo mitmproxy",
-    ipsTitle: "Apps Sospechosas Instaladas",
-    ipsSub: "Detectadas en el historial de uso del dispositivo",
-    ipsHint: "⚠ Apps encontradas en los datos de análisis del iPhone — indican presencia de herramientas de cheat/jailbreak/proxy",
-    ipsLaunched: "▶ Abierta",
-    ipsInstalled: "⬇ Instalada",
-    badgeKnownCheat: "⚠ CRÍTICO — CHEAT CONFIRMADO",
-    reasonTLD: function(tld){ return "TLD sospechoso detectado: \\"" + tld + "\\" — patrón común en cheats/proxies"; },
-    reasonWord: function(word){ return "Palabra sospechosa en el dominio: \\"" + word + "\\""; },
-    reasonVPS: function(isp){ return "VPS/HOSTING — ISP: " + isp; },
-    reasonProxy: "PROXY / VPN detectado",
-    reasonCF: function(asn){ return "Cloudflare accedido vía IP directa — patrón de proxy cheat (" + asn + ")"; },
-    reasonASN: function(asn,desc){ return "ASN de proxy cheat conocido: " + asn + " — " + desc; },
-    reasonRDNS: function(rdns){ return "rDNS de servidor: " + rdns; },
-    reasonHostinger: function(rdns){ return "Hostinger VPS (patrón proxy cheat BR conocido): " + rdns; },
-    reasonNoRDNS: "Sin rDNS (PTR) — típico de VPS usado como proxy",
-    reasonOrg: function(kw){ return "Org/ISP asociado a hosting/proxy cheat: " + kw; },
-  }
-};
-
-function setLang(lang) {
-  const t = TRANSLATIONS[lang];
-  if (!t) return;
-
-  ['pt','en','es'].forEach(function(l) {
-    var btn = document.getElementById('btn-' + l);
-    if (btn) btn.classList.toggle('active', l === lang);
-  });
-
-  function q(sel) { return Array.from(document.querySelectorAll(sel)); }
-
-  q('.hero-eyebrow').forEach(function(el){ el.textContent = t.eyebrow; });
-  q('.hero-credits').forEach(function(el){ el.textContent = t.credits; });
-  q('.hero-file strong').forEach(function(el){ el.textContent = t.fileLabel; });
-
-  var hgLabels = q('.hg-label');
-  ['start','lastRecord','uniqueDomains','totalConns'].forEach(function(k,i){
-    if (hgLabels[i]) hgLabels[i].textContent = t[k];
-  });
-
-  // data-i18n generic handler
-  q('[data-i18n]').forEach(function(el){
-    var key = el.getAttribute('data-i18n');
-    if (t[key] && typeof t[key] === 'string') el.textContent = t[key];
-  });
-
-  // indicator value (domain vs IP)
-  q('[data-i18n-indicator]').forEach(function(el){
-    var kind = el.getAttribute('data-i18n-indicator');
-    el.textContent = kind === 'domain' ? t.indicatorDomain : t.indicatorIP;
-  });
-
-  // roots-detail with count
-  q('[data-roots-count]').forEach(function(el){
-    var n = parseInt(el.getAttribute('data-roots-count'), 10);
-    var label = n > 1 ? t.rootsDetailN : t.rootsDetail1;
-    el.textContent = n + ' ' + label + ' (roots_installed: ' + n + ')';
-  });
-
-  // domain-badge inline SUSPEITO/POSSÍVEL
-  q('[data-sev]').forEach(function(el){
-    var sev = el.getAttribute('data-sev');
-    if (sev === 'HIGH') el.textContent = t.badgeSuspect;
-    else if (sev === 'MEDIUM') el.textContent = t.badgePossible;
-  });
-
-  // reasons translation via data-reasons
-  q('[data-reasons]').forEach(function(el){
-    try {
-      var reasons = JSON.parse(el.getAttribute('data-reasons'));
-      var translated = reasons.map(function(r) {
-        // match each reason pattern and translate
-        var m;
-        if ((m = r.match(/TLD suspeito detectado: "([^"]+)"/)) || (m = r.match(/Suspicious TLD detected: "([^"]+)"/)) || (m = r.match(/TLD sospechoso detectado: "([^"]+)"/))) return t.reasonTLD(m[1]);
-        if ((m = r.match(/Palavra suspeita no domínio: "([^"]+)"/)) || (m = r.match(/Suspicious word in domain: "([^"]+)"/)) || (m = r.match(/Palabra sospechosa en el dominio: "([^"]+)"/))) return t.reasonWord(m[1]);
-        if ((m = r.match(/VPS\\/HOSTING — ISP: (.+)/))) return t.reasonVPS(m[1]);
-        if (r.match(/PROXY \\/ VPN/)) return t.reasonProxy;
-        if ((m = r.match(/Cloudflare[^(]+\\((\\w+)\\)/))) return t.reasonCF(m[1]);
-        if ((m = r.match(/ASN[^:]+: (\\w+) — (.+)/))) return t.reasonASN(m[1], m[2]);
-        if ((m = r.match(/Hostinger VPS[^:]+: (.+)/))) return t.reasonHostinger(m[1]);
-        if ((m = r.match(/rDNS de servidor: (.+)/) || r.match(/Server rDNS: (.+)/))) return t.reasonRDNS(m[1]);
-        if (r.match(/Sem rDNS|No rDNS|Sin rDNS/)) return t.reasonNoRDNS;
-        if ((m = r.match(/Org\\/ISP[^:]+: (.+)/) || r.match(/Org\\/ISP[^:]+: (.+)/))) return t.reasonOrg(m[1]);
-        return r; // fallback: keep original
-      });
-      el.innerHTML = translated.join('<br>');
-    } catch(e) {}
-  });
-
-  q('.uptime-text').forEach(function(el){
-    var strong = el.querySelector('strong');
-    if (strong) {
-      var val = strong.textContent;
-      while (el.firstChild) el.removeChild(el.firstChild);
-      el.appendChild(document.createTextNode(t.monitoredFor + ' '));
-      var ns = document.createElement('strong');
-      ns.textContent = val;
-      el.appendChild(ns);
-    }
-  });
-
-  q('.uptime-bar span').forEach(function(el){
-    if (el.style && el.style.marginLeft) el.innerHTML = '&#9888; ' + t.uptimeLess20;
-  });
-
-  var statLabels = q('.stat .lbl');
-  ['criticalLabel','suspectLabel','possibleLabel'].forEach(function(k,i){
-    if (statLabels[i]) statLabels[i].textContent = t[k];
-  });
-
-  q('.section-header').forEach(function(sh){
-    var title = sh.querySelector('.sh-title');
-    var sub   = sh.querySelector('.sh-sub');
-    if (!title) return;
-    if (sh.classList.contains('sh-critical')) {
-      title.textContent = t.appProxyTitle;
-      if (sub) sub.textContent = t.appProxySub;
-    } else if (sh.classList.contains('sh-high')) {
-      title.textContent = t.suspectIPsTitle;
-      if (sub) sub.textContent = t.suspectIPsSub;
-    } else if (sh.classList.contains('sh-medium')) {
-      title.textContent = t.possibleIPsTitle;
-      if (sub) sub.textContent = t.possibleIPsSub;
-    }
-  });
-
-  q('.stale-label').forEach(function(el){ el.textContent = t.staleLabel; });
-  q('.stale-hint').forEach(function(el){ el.textContent = t.staleHint; });
-  q('.stale-time').forEach(function(el){
-    var strong = el.querySelector('strong');
-    if (strong) {
-      var tv = strong.textContent;
-      while (el.firstChild) el.removeChild(el.firstChild);
-      el.appendChild(document.createTextNode(t.lastRecord2 + ' '));
-      var ns2 = document.createElement('strong');
-      ns2.textContent = tv;
-      el.appendChild(ns2);
-    }
-  });
-
-  q('.ff-label').forEach(function(el){
-    var version = el.textContent.indexOf('MAX') !== -1 ? 'Free Fire MAX' : 'Free Fire';
-    el.textContent = version + ' — ' + t.ffLabel;
-  });
-  var ffTags = q('.ff-tag');
-  [t.ffLastOpen, t.ffFirstOpen].forEach(function(v,i){
-    if (ffTags[i]) ffTags[i].textContent = v;
-  });
-  q('.ff-sessions').forEach(function(el){
-    var num = el.textContent.match(/\\d+/);
-    if (num) el.textContent = num[0] + ' ' + t.ffSessions;
-  });
-  q('.ff-hint').forEach(function(el){ el.textContent = t.ffHint; });
-
-  q('.appstore-label').forEach(function(el){ el.textContent = t.appStoreLabel; });
-  q('.appstore-hint').forEach(function(el){ el.textContent = t.appStoreHint; });
-
-  q('.ok').forEach(function(el){ el.textContent = t.noVPS; });
-
-  var labelMap = {
-    'IP': 'labelIP',
-    'País': 'labelCountry', 'Country': 'labelCountry', 'País': 'labelCountry',
-    'Provedor': 'labelProvider', 'Provider': 'labelProvider', 'Proveedor': 'labelProvider',
-    'Org': 'labelOrg',
-    'rDNS': 'labelRDNS',
-    'HTTP': 'labelHTTP',
-    'Motivo': 'labelReason', 'Reason': 'labelReason', 'Motivo': 'labelReason',
-    'Usado por': 'labelUsedBy', 'Used by': 'labelUsedBy', 'Usado por': 'labelUsedBy',
-    'App': 'labelApp',
-    'Cheat': 'labelCheat',
-    'Indicador': 'labelIndicator', 'Indicator': 'labelIndicator',
-  };
-
-  q('.card').forEach(function(card){
-    var badge = card.querySelector('.badge');
-    var connsEl = card.querySelector('.conns');
-    if (connsEl) {
-      var num = connsEl.textContent.match(/\\d+/);
-      if (num) connsEl.textContent = num[0] + ' ' + t.conns;
-    }
-    if (badge) {
-      if (badge.classList.contains('critical')) {
-        badge.innerHTML = badge.getAttribute('data-badge-type') === 'known-cheat' ? t.badgeKnownCheat : t.badgeCritical;
-      }
-      else if (badge.classList.contains('tld-flag')) badge.innerHTML = t.badgeDomainSuspect;
-      else if (badge.classList.contains('high')) badge.textContent = t.badgeSuspect;
-      else if (badge.classList.contains('medium')) badge.textContent = t.badgePossible;
-    }
-    card.querySelectorAll('.label').forEach(function(lbl){
-      var sub = lbl.querySelector('.sub');
-      if (sub) {
-        var fn = lbl.childNodes[0];
-        if (fn && fn.nodeType === 3) fn.textContent = t.labelSuspectIPs + ' ';
-        var nums = sub.textContent.match(/\\d+/g);
-        if (nums && nums.length >= 2) sub.textContent = nums[0] + ' ' + t.of + ' ' + nums[1] + ' ' + t.domains;
-        return;
-      }
-      var txt = lbl.textContent.trim();
-      var key = labelMap[txt];
-      if (key && t[key]) lbl.textContent = t[key];
-    });
-    card.querySelectorAll('.none').forEach(function(el){ el.textContent = t.noneDetected; });
-    card.querySelectorAll('.val').forEach(function(el){
-      if (el.textContent.indexOf('Online') !== -1 || el.textContent.indexOf('Offline') !== -1 || el.textContent.indexOf('línea') !== -1 || el.textContent.indexOf('conexión') !== -1) {
-        el.innerHTML = el.innerHTML
-          .replace(/●\\s*(En línea|Online)/g, t.online)
-          .replace(/●\\s*(Sin conexión[^<]*|Offline[^<]*)/g, t.offline);
-      }
-    });
-  });
-}
-window.setLang = setLang;
-
-(function() {
-  function bindLangButtons() {
-    var langs = ['pt', 'en', 'es'];
-    langs.forEach(function(l) {
-      var btn = document.getElementById('btn-' + l);
-      if (btn) {
-        btn.addEventListener('click', function(e) {
-          e.preventDefault();
-          setLang(l);
-        });
-      }
-    });
-  }
-
-  function tryBind(attempts) {
-    var btn = document.getElementById('btn-pt');
-    if (btn) {
-      bindLangButtons();
-    } else if (attempts > 0) {
-      setTimeout(function() { tryBind(attempts - 1); }, 100);
-    }
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function() { tryBind(10); });
-  } else {
-    tryBind(10);
-  }
-})();`
-  await wv.evaluateJavaScript(langScript)
-  Speech.speak(S.done)
+  await wv.loadHTML(PAGE_HTML, "http://localhost")
+  await wv.evaluateJavaScript("(" + clientMain.toString() + ")(" + JSON.stringify(data) + "," + JSON.stringify(I18N) + ")")
+  Speech.speak(U.speak.done)
   await wait(1200)
   await wv.present(false)
 }
 
+// ───────────────────────── File reading ─────────────────────────
 async function readFile(path) {
   let content = null
   let fm = FileManager.iCloud()
   try {
-    if (fm.isFileStoredIniCloud && fm.isFileStoredIniCloud(path)) {
-      await fm.downloadFileFromiCloud(path)
-    }
+    if (fm.isFileStoredIniCloud && fm.isFileStoredIniCloud(path)) await fm.downloadFileFromiCloud(path)
     content = fm.readString(path)
-  } catch(e) {}
-  if (!content) {
-    try { content = FileManager.local().readString(path) } catch(e2) {}
-  }
+  } catch (e) {}
+  if (!content) { try { content = FileManager.local().readString(path) } catch (e2) {} }
   return content
 }
 
+async function msg(title, message) {
+  let a = new Alert()
+  a.title = title; a.message = message; a.addAction(U.ok)
+  await a.present()
+}
+
+async function step(title, message, actionLabel) {
+  let a = new Alert()
+  a.title = title; a.message = message
+  a.addAction(actionLabel || U.next)
+  a.addCancelAction(U.cancel)
+  return (await a.present()) !== -1
+}
+
+function classifyContent(content, path) {
+  if (looksLikePrivacyReport(content)) return "ndjson"
+  if (looksLikeUsageFile(content)) return "ips"
+  let name = (path || "").split("/").pop().toLowerCase()
+  if (name.endsWith(".ndjson") || name.includes("privacy")) return "ndjson"
+  if (name.endsWith(".ips") || name.includes("xp_amp")) return "ips"
+  return "unknown"
+}
+
+// ───────────────────────── Main ─────────────────────────
 async function main() {
-  let step1 = new Alert()
-  step1.title = "📋 Step 1 of 3 — Privacy Report"
-  step1.message = "Go to:\n\nSettings → Privacy & Security → App Privacy Report\n\nScroll to the bottom and tap\n\"Turn On App Privacy Report\"\n\nThen tap\n\"Export App Privacy Report\"\nand save the .ndjson file anywhere (Files, iCloud, etc)."
-  step1.addAction("Got it, next →")
-  step1.addCancelAction("Cancel")
-  if (await step1.present() === -1) { Script.complete(); return }
-
-  let step2 = new Alert()
-  step2.title = "📊 Step 2 of 3 — Analytics Data"
-  step2.message = "Go to:\n\nSettings → Privacy & Security → Analytics & Improvements\n\nEnable:\n• Share iPhone Analytics\n• Share iCloud Analytics\n• Share with App Developers\n\nThen go back and tap\n\"Analytics Data\"\nScroll to the bottom and select the latest file starting with\n\"xp_amp_app_usage_dnu\"\n\nTap the file → Share icon → Save to Files."
-  step2.addAction("Got it, next →")
-  step2.addCancelAction("Cancel")
-  if (await step2.present() === -1) { Script.complete(); return }
-
-  let step3 = new Alert()
-  step3.title = "✅ Step 3 of 3 — Select Files"
-  step3.message = "Now select the 2 saved files.\n\nYou can select them in any order — the system will detect them automatically.\n\n📋 App_Privacy_Report.ndjson\n📊 xp_amp_app_usage_dnu*.ips"
-  step3.addAction("Select file 1")
-  step3.addCancelAction("Cancel")
-  if (await step3.present() === -1) { Script.complete(); return }
+  if (!(await step(U.s1t, U.s1m))) return Script.complete()
+  if (!(await step(U.s2t, U.s2m))) return Script.complete()
+  if (!(await step(U.s3t, U.s3m, U.pick1))) return Script.complete()
 
   let path1 = await DocumentPicker.openFile()
-  if (!path1) { Script.complete(); return }
+  if (!path1) return Script.complete()
   let content1 = await readFile(path1)
-  if (!content1) {
-    let a = new Alert()
-    a.title = "Error"
-    a.message = "Could not read file 1."
-    a.addAction("OK")
-    await a.present()
-    return
-  }
+  if (!content1) return msg(U.error, U.readErr)
 
-  let notice2 = new Alert()
-  notice2.title = "File 2"
-  notice2.message = "Select the second file (or skip to analyze only the first)."
-  notice2.addAction("Select file 2")
-  notice2.addCancelAction("Skip")
-  let path2 = null
-  let content2 = null
-  if (await notice2.present() !== -1) {
+  let path2 = null, content2 = null
+  let n2 = new Alert()
+  n2.title = U.f2t; n2.message = U.f2m
+  n2.addAction(U.pick2); n2.addCancelAction(U.skip)
+  if ((await n2.present()) !== -1) {
     path2 = await DocumentPicker.openFile()
     if (path2) content2 = await readFile(path2)
   }
 
-  let ndjsonContent = null, ndjsonPath = null
-  let ipsContent = null
-
-  function classifyContent(content, path) {
-    if (looksLikePrivacyReport(content)) return "ndjson"
-    if (looksLikeUsageFile(content)) return "ips"
-    let name = (path || "").split("/").pop().toLowerCase()
-    if (name.endsWith(".ndjson") || name.includes("privacy")) return "ndjson"
-    if (name.endsWith(".ips") || name.includes("xp_amp")) return "ips"
-    return "unknown"
-  }
-
   let type1 = classifyContent(content1, path1)
   let type2 = content2 ? classifyContent(content2, path2) : null
+  if (type2 && type1 === type2) return msg(U.sameT, type1 === "ndjson" ? U.sameNd : U.sameIps)
 
-  if (type2 && type1 === type2) {
-    let a = new Alert()
-    a.title = "Same type files"
-    a.message = type1 === "ndjson"
-      ? "Both files seem to be App Privacy Reports. Select an xp_amp_app_usage_dnu*.ips file as the second file."
-      : "Both files seem to be analytics data. Select an App_Privacy_Report.ndjson as the first file."
-    a.addAction("OK")
-    await a.present()
-    return
-  }
-
+  let ndjsonContent = null, ndjsonPath = null, ipsContent = null
   if (type1 === "ndjson" || type2 === "ips") {
-    ndjsonContent = content1; ndjsonPath = path1
-    ipsContent = content2
+    ndjsonContent = content1; ndjsonPath = path1; ipsContent = content2
   } else if (type1 === "ips" || type2 === "ndjson") {
-    ipsContent = content1
-    ndjsonContent = content2; ndjsonPath = path2
-  } else {
-    let a = new Alert()
-    a.title = "Unrecognized file"
-    a.message = "Could not identify file types.\n\nMake sure you selected:\n• App_Privacy_Report.ndjson\n• xp_amp_app_usage_dnu*.ips"
-    a.addAction("OK")
-    await a.present()
-    return
-  }
+    ipsContent = content1; ndjsonContent = content2; ndjsonPath = path2
+  } else return msg(U.unkT, U.unkM)
 
-  if (!ndjsonContent) {
-    let a = new Alert()
-    a.title = "Missing App Privacy Report"
-    a.message = "The App_Privacy_Report.ndjson file is required.\n\nSettings → Privacy → App Privacy Report → Export"
-    a.addAction("OK")
-    await a.present()
-    return
-  }
+  if (!ndjsonContent) return msg(U.missT, U.missM)
 
   let entries = parseNdjson(ndjsonContent)
   let validation = validateReport(entries)
-  if (!validation.ok) {
-    let a = new Alert()
-    a.title = "Invalid App Privacy Report"
-    a.message = validation.reason + "\n\nExport it from: Settings → Privacy → App Privacy Report → Export"
-    a.addAction("OK")
-    await a.present()
-    return
-  }
+  if (!validation.ok) return msg(U.invT, validation.reason + U.invHint)
 
-  let ipsFindings = []
+  let ipsFindings = [], ipsBundles = null
   let ipsMeta = { iosVersion: null, rootsInstalled: 0 }
   if (ipsContent) {
     let parsed = parseIpsFile(ipsContent)
     ipsFindings = analyzeIps(parsed)
+    ipsBundles = new Set((parsed.entries || []).map(e => e.bundleId).filter(Boolean))
     if (parsed.header) {
-      let osMatch = (parsed.header.os_version || "").match(/iPhone OS ([\d.]+)/)
-      ipsMeta.iosVersion = osMatch ? osMatch[1] : parsed.header.os_version || null
+      let m = (parsed.header.os_version || "").match(/iPhone OS ([\d.]+)/)
+      ipsMeta.iosVersion = m ? m[1] : parsed.header.os_version || null
       ipsMeta.rootsInstalled = parsed.header.roots_installed || 0
     }
   }
 
   let filename = (ndjsonPath || "file").split("/").pop()
+  Speech.speak(U.speak.start)
 
-  Speech.speak(S.start)
-
-  let { findings, netEntries, cheatAppFindings, knownCheatFindings, ghostAppFindings, proxyLoginFindings } = await analyze(entries)
-
-  let html = buildHTML(findings, netEntries, cheatAppFindings, knownCheatFindings, ipsFindings, ipsMeta, [], ghostAppFindings, proxyLoginFindings, filename)
-  await showResult(html)
+  let res = await analyze(entries, ipsBundles)
+  let data = buildData(res, ipsFindings, ipsMeta, filename, !!ipsContent)
+  await showResult(data)
 }
 
-main()
+await main()
+Script.complete()
