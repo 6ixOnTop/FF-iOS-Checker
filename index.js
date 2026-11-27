@@ -1234,5 +1234,4 @@ async function main() {
   await showResult(data)
 }
 
-await main()
-Script.complete()
+main()
