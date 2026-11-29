@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════════════════════
-//  KellerSS v2 — iOS Free Fire cheat checker (Arabic / English)
+//  CruelsSS v2 — iOS Free Fire cheat checker (Arabic / English)
 //  Inputs : App Privacy Report (.ndjson) + analytics usage log (.ips)
 //           + optional extra analytics logs, match window, live device checks
 //  Runs   : Scriptable (iOS).  Only DNS / IP lookups for a short list of
@@ -1400,7 +1400,7 @@ const STR = {
     liveRun: "Yes, run on this phone", liveSkip: "No, skip",
     expT: "Report ready", expCopy: "Copy summary", expShare: "Share HTML report", expClose: "Close",
     // summary text
-    sumTitle: "KellerSS report", sumVerdict: "Verdict", sumWin: "Match window", sumNoWin: "No match window", sumFiles: "File", sumFind: "Key findings", sumNone: "No findings.",
+    sumTitle: "CruelsSS report", sumVerdict: "Verdict", sumWin: "Match window", sumNoWin: "No match window", sumFiles: "File", sumFind: "Key findings", sumNone: "No findings.",
     sumFF: "Free Fire last opened", sumStore: "App Store last opened", sumCounts: "Critical {0} · High {1} · Medium {2} · Info {3}", sumNote: "Automated indicators only — verify manually before any decision.",
     // report UI
     eyebrow: "iOS Scanner", credits: "by CRUELS · 6ix", file: "File:", start: "Start", last: "Last record", domains: "Unique domains", conns: "Connections", apps: "Apps seen", monitored: "Monitored for",
@@ -1428,7 +1428,7 @@ const STR = {
     usageT: "Usage log — flagged apps", usageCov: "The usage log lists {0}% of the apps that were recently active — if low, the log window is narrower than the report.", usageNone: "No flagged app in the usage log.",
     sensT: "Sensor access (non-Apple apps)", liveT: "Live device checks", lvOs: "iOS / model", lvJb: "Jailbreak files", lvNone: "none found", lvIp: "Internet exit", lvMobile: "mobile network", lvFail: "could not be determined",
     manT: "Manual verification checklist", manSub: "Things the report cannot see. ★ = relevant to what was found. Do them in front of the player and screen-record.",
-    footer: "KellerSS v2 — automated indicators only; the referee decides.",
+    footer: "CruelsSS v2 — automated indicators only; the referee decides.",
     // check names
     c_integrity: "Report integrity", c_fresh: "Export age: {0}", c_coverage: "Coverage of the match", c_infra: "Known cheat infrastructure", c_proxyLogin: "Proxy login bypass",
     c_apps: "Proxy / sideload / JB apps", c_ffClone: "Free Fire clones", c_ffProfile: "Free Fire traffic profile", c_hosting: "Hosting lookups ({0}/{1})", c_sideload: "Sideload / signing sites",
@@ -1513,7 +1513,7 @@ const STR = {
     liveAskT: "📡 فحوصات حية للجهاز", liveAskM: "تشغيل فحوصات إضافية على هذا الهاتف (ملفات الجيلبريك، عنوان خروج الإنترنت الحالي VPN/بروكسي، WARP)؟\n\nاختر نعم فقط إذا كنت تشغّل السكريبت على هاتف اللاعب الذي يتم فحصه.",
     liveRun: "نعم، شغّل على هذا الهاتف", liveSkip: "لا، تخطَّ",
     expT: "التقرير جاهز", expCopy: "نسخ الملخص", expShare: "مشاركة تقرير HTML", expClose: "إغلاق",
-    sumTitle: "تقرير KellerSS", sumVerdict: "الحكم", sumWin: "وقت المباراة", sumNoWin: "لم يُدخل وقت المباراة", sumFiles: "الملف", sumFind: "أهم النتائج", sumNone: "لا توجد نتائج.",
+    sumTitle: "تقرير CruelsSS", sumVerdict: "الحكم", sumWin: "وقت المباراة", sumNoWin: "لم يُدخل وقت المباراة", sumFiles: "الملف", sumFind: "أهم النتائج", sumNone: "لا توجد نتائج.",
     sumFF: "آخر فتح لـ Free Fire", sumStore: "آخر فتح لـ App Store", sumCounts: "حرج {0} · عالٍ {1} · متوسط {2} · معلومة {3}", sumNote: "مؤشرات آلية فقط — تحقق يدويًا قبل أي قرار.",
     eyebrow: "فاحص iOS", credits: "بواسطة CRUELS · 6ix", file: "الملف:", start: "البداية", last: "آخر تسجيل", domains: "النطاقات الفريدة", conns: "الاتصالات", apps: "التطبيقات المرصودة", monitored: "مدة المراقبة",
     ios: "إصدار iOS", rootsCard: "⚠ شهادات الجذر", rootsInstalled: "{0} مثبتة",
@@ -1540,7 +1540,7 @@ const STR = {
     usageT: "سجل الاستخدام — التطبيقات المشبوهة", usageCov: "سجل الاستخدام يذكر {0}% من التطبيقات النشطة مؤخرًا — إذا كانت النسبة منخفضة فنافذة السجل أضيق من التقرير.", usageNone: "لا توجد تطبيقات مشبوهة في سجل الاستخدام.",
     sensT: "الوصول للحساسات (تطبيقات غير Apple)", liveT: "فحوصات حية للجهاز", lvOs: "iOS / الطراز", lvJb: "ملفات الجيلبريك", lvNone: "لا يوجد", lvIp: "خروج الإنترنت", lvMobile: "شبكة جوال", lvFail: "تعذّر التحديد",
     manT: "قائمة التحقق اليدوي", manSub: "أشياء لا يراها التقرير. ★ = ذات صلة بما تم العثور عليه. نفّذها أمام اللاعب مع تسجيل الشاشة.",
-    footer: "KellerSS v2 — مؤشرات آلية فقط؛ القرار للحكم.",
+    footer: "CruelsSS v2 — مؤشرات آلية فقط؛ القرار للحكم.",
     c_integrity: "سلامة التقرير", c_fresh: "عمر التصدير: {0}", c_coverage: "تغطية المباراة", c_infra: "بنية غش معروفة", c_proxyLogin: "تجاوز تسجيل الدخول عبر بروكسي",
     c_apps: "تطبيقات بروكسي / تثبيت خارجي / جيلبريك", c_ffClone: "نسخ Free Fire المعدّلة", c_ffProfile: "ملف حركة Free Fire", c_hosting: "فحص الاستضافة ({0}/{1})", c_sideload: "مواقع التثبيت الخارجي / التوقيع",
     c_usage: "سجل الاستخدام (.ips) — تغطية {0}%", c_usageNC: "سجل الاستخدام (.ips)", c_roots: "شهادات الجذر", c_extra: "سجلات إضافية ({0})", c_post: "السلوك بعد المباراة", c_live: "فحوصات حية للجهاز",
@@ -2140,7 +2140,7 @@ async function showReport(D) {
     if (i === 1) {
       try {
         const html = await wv.getHTML()
-        await DocumentPicker.exportString(html, "KellerSS-" + Date.now() + ".html")
+        await DocumentPicker.exportString(html, "CruelsSS-" + Date.now() + ".html")
       } catch (e) {}
     }
   }
