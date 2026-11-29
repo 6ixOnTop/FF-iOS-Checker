@@ -8,7 +8,7 @@
 
 ![platform](https://img.shields.io/badge/platform-iOS%20%7C%20Scriptable-blue)
 ![version](https://img.shields.io/badge/version-2.1-brightgreen)
-![languages](https://img.shields.io/badge/languages-العربية%20%7C%20English-orange)
+![languages](https://img.shields.io/badge/languages-Arabic%20%7C%20English-orange)
 
 [العربية](#-العربية) · [English](#-english)
 
