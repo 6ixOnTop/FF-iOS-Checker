@@ -1393,7 +1393,7 @@ const STR = {
     sumTitle: "KellerSS report", sumVerdict: "Verdict", sumWin: "Match window", sumNoWin: "No match window", sumFiles: "File", sumFind: "Key findings", sumNone: "No findings.",
     sumFF: "Free Fire last opened", sumStore: "App Store last opened", sumCounts: "Critical {0} · High {1} · Medium {2} · Info {3}", sumNote: "Automated indicators only — verify manually before any decision.",
     // report UI
-    eyebrow: "iOS Scanner", credits: "by Keller · Samir · Katiau", file: "File:", start: "Start", last: "Last record", domains: "Unique domains", conns: "Connections", apps: "Apps seen", monitored: "Monitored for",
+    eyebrow: "iOS Scanner", credits: "by CRUELS · 6ix", file: "File:", start: "Start", last: "Last record", domains: "Unique domains", conns: "Connections", apps: "Apps seen", monitored: "Monitored for",
     ios: "iOS version", rootsCard: "⚠ Root certificates", rootsInstalled: "{0} installed",
     durDHM: "{0}d {1}h {2}min", durHM: "{0}h {1}min", durM: "{0} min",
     vClean: "No indicators found", vCleanD: "Nothing matched the detection rules. This is not proof of fair play — check coverage and the manual steps below.",
@@ -1505,7 +1505,7 @@ const STR = {
     expT: "التقرير جاهز", expCopy: "نسخ الملخص", expShare: "مشاركة تقرير HTML", expClose: "إغلاق",
     sumTitle: "تقرير KellerSS", sumVerdict: "الحكم", sumWin: "وقت المباراة", sumNoWin: "لم يُدخل وقت المباراة", sumFiles: "الملف", sumFind: "أهم النتائج", sumNone: "لا توجد نتائج.",
     sumFF: "آخر فتح لـ Free Fire", sumStore: "آخر فتح لـ App Store", sumCounts: "حرج {0} · عالٍ {1} · متوسط {2} · معلومة {3}", sumNote: "مؤشرات آلية فقط — تحقق يدويًا قبل أي قرار.",
-    eyebrow: "فاحص iOS", credits: "بواسطة Keller · Samir · Katiau", file: "الملف:", start: "البداية", last: "آخر تسجيل", domains: "النطاقات الفريدة", conns: "الاتصالات", apps: "التطبيقات المرصودة", monitored: "مدة المراقبة",
+    eyebrow: "فاحص iOS", credits: "بواسطة CRUELS · 6ix", file: "الملف:", start: "البداية", last: "آخر تسجيل", domains: "النطاقات الفريدة", conns: "الاتصالات", apps: "التطبيقات المرصودة", monitored: "مدة المراقبة",
     ios: "إصدار iOS", rootsCard: "⚠ شهادات الجذر", rootsInstalled: "{0} مثبتة",
     durDHM: "{0} يوم {1} ساعة {2} دقيقة", durHM: "{0} ساعة {1} دقيقة", durM: "{0} دقيقة",
     vClean: "لم يتم العثور على مؤشرات", vCleanD: "لا شيء طابق قواعد الكشف. هذا ليس دليلًا على نزاهة اللعب — راجع التغطية وخطوات التحقق اليدوي أدناه.",
