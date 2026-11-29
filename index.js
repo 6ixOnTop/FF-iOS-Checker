@@ -99,6 +99,10 @@ const BROWSER_BUNDLES = new Set([
 // Bundles whose traffic is too noisy for domain heuristics (kept from the original tool)
 const IGNORED_BUNDLES = new Set(["com.hammerandchisel.discord", "com.zhiliaoapp.musically"])
 // Cloudflare ranges flagged as noise in earlier field tests
+// Infrastructure Garena itself uses for game servers (raw-IP connections from the real client are normal here)
+const FF_GAME_ASN = new Set(["AS63199", "AS21859", "AS45102", "AS37963", "AS132203", "AS45090", "AS55933"])
+const FF_GAME_ASNAME_RE = /garena|sea limited|tencent|zenlayer|cds global|alibaba/i
+const PUBLIC_DNS_IPS = new Set(["8.8.8.8", "8.8.4.4", "1.1.1.1", "1.0.0.1", "9.9.9.9", "149.112.112.112", "208.67.222.222", "208.67.220.220"])
 const FALSE_POSITIVE_IPS = new Set([
   "104.29.152.79", "104.29.152.107", "92.223.118.254", "23.221.214.168", "23.192.36.217",
   "54.69.69.125", "104.29.152.189", "104.29.137.146", "104.29.155.56", "104.29.137.203",
@@ -369,7 +373,7 @@ function ctxOf(bid) {
 function domainRisk(dom) {
   const out = []
   if (!dom) return out
-  if (isIPv4(dom)) { out.push({ cat: "rawip", hit: dom }); return out }
+  if (isIPv4(dom)) { if (PUBLIC_DNS_IPS.has(dom)) return out; out.push({ cat: "rawip", hit: dom }); return out }
   if (isSafeDomain(dom)) return out
   for (const r of SUFFIX_RULES) { const s = matchSuffix(dom, r.suffix); if (s) out.push({ cat: r.cat, hit: s }) }
   const labels = dom.split(".")
@@ -513,7 +517,8 @@ function buildContext(input, opts) {
   const access = prepareAccess(input.entries)
   const now = opts.now || Date.now()
   const pts = []
-  for (const n of net) { if (!isNaN(n.t1)) pts.push(n.t1); if (!isNaN(n.t2)) pts.push(n.t2) }
+  const lim = now + 5 * 60000
+  for (const n of net) { if (!isNaN(n.t1) && n.t1 <= lim) pts.push(n.t1); if (!isNaN(n.t2) && n.t2 <= lim) pts.push(n.t2) }
   const first = pts.length ? minOf(pts) : NaN
   const last = pts.length ? maxOf(pts) : NaN
   const byBundle = new Map()
@@ -592,10 +597,10 @@ function runLocal(ctx, input) {
   // 1 ── integrity / freshness / coverage ───────────────────────────────
   {
     let st = "ok"
-    const future = ctx.net.filter(n => n.t2 > ctx.now + 5 * 60000).length
+    const future = ctx.net.filter(n => n.t2 > ctx.now + 5 * 60000 || n.t1 > ctx.now + 5 * 60000).length
     const inverted = ctx.net.filter(n => !isNaN(n.t1) && !isNaN(n.t2) && n.t1 > n.t2 + 1000).length
     const apple = ctx.net.filter(n => n.bid.startsWith("com.apple.")).length
-    if (future) { const f = add(mkF("integrity:future", "high", "integrity", "f_integrity")); addWhy(f, "w_future", future); st = "fail" }
+    if (future) { const f = add(mkF("integrity:future", future < 10 && future < ctx.net.length * 0.01 ? "medium" : "high", "integrity", "f_integrity")); addWhy(f, "w_future", future); st = "fail" }
     if (inverted) { const f = add(mkF("integrity:inverted", "medium", "integrity", "f_integrity")); addWhy(f, "w_inverted", inverted); if (st === "ok") st = "warn" }
     if (ctx.net.length > 100 && apple === 0) { const f = add(mkF("integrity:noapple", "medium", "integrity", "f_integrity")); addWhy(f, "w_noApple"); if (st === "ok") st = "warn" }
     chk("c_integrity", st)
@@ -788,7 +793,7 @@ function runLocal(ctx, input) {
       if (!v.sev) continue
       const top = v.hits.slice().sort((a, b) => SEV_RANK[CTX_SEV[c][b.cat]] - SEV_RANK[CTX_SEV[c][a.cat]])[0]
       if (v.sev === "info") {
-        if (top.cat === "tld" || top.cat === "rawip") {
+        if (top.cat === "tld") {
           const o = oddTld.get(n.dom) || { dom: n.dom, hits: 0, t1: Infinity, t2: -Infinity, app: n.bid }
           o.hits += n.hits; if (n.t1 < o.t1) o.t1 = n.t1; if (n.t2 > o.t2) o.t2 = n.t2
           oddTld.set(n.dom, o)
@@ -889,7 +894,7 @@ function runLocal(ctx, input) {
     }
     out.ff && (out.ff.versions = uniq(ffEntries.map(e => (e.bundleId === "com.dts.freefiremax" ? "MAX " : "") + (e.shortAppVersion || "?"))))
     if (out.usage.coverage === null) chk("c_usageNC", "ok"); else chk("c_usage", "ok", [out.usage.coverage])
-  } else chk("c_usage", "skip")
+  } else chk("c_usageNC", "skip")
 
   // 8 ── extra analytics logs (crash / jetsam) ─────────────────────────
   {
@@ -1006,6 +1011,7 @@ function selectTargets(ctx) {
     const c = ctxCached(ctx, n.bid)
     if (c === "system" || c === "browser") continue
     const raw = isIPv4(n.dom)
+    if (raw && PUBLIC_DNS_IPS.has(n.dom)) continue
     if (!raw && (isSafeDomain(n.dom) || (c !== "risk" && ffFamily(n.dom)))) continue
     if (FF_PROXY_LOGIN_DOMAINS.has(n.dom)) continue
     if (c === "ff") put(n, "ff", 0)
@@ -1125,8 +1131,12 @@ function scoreHost(t, rec, rule) {
   const asn = rec.asn || ""
   const edge = EDGE_ASN.has(asn) || (rec.cname || []).some(c => matchSuffix(c, ["cloudfront.net", "akamaiedge.net", "edgekey.net", "fastly.net", "cloudflare.net", "azureedge.net", "akadns.net"]))
   const raw = isIPv4(t.dom)
+  if (!rule && t.ctxs.has("ff") && !t.ctxs.has("risk") && (FF_GAME_ASN.has(asn) || FF_GAME_ASNAME_RE.test(rec.asname || ""))) {
+    return { sev: null, pts: 0, why: [], edge: false, hosting: false, game: true }
+  }
+  const ownEndpoint = Array.from(t.apps).every(a => { const c = classifyBundle(a); return c && c.kind === "vpn" })
   if (CHEAT_PROXY_ASN[asn]) {
-    if (asn === "AS13335") { if (raw) { pts += 2; why.push(["w_cfRaw", asn]) } }
+    if (asn === "AS13335") { if (raw && !ownEndpoint) { pts += 2; why.push(["w_cfRaw", asn]) } }
     else { pts += 2; why.push(["w_cheatAsn", asn, CHEAT_PROXY_ASN[asn]]) }
   }
   const api = rec.ipapi || {}
