@@ -6,7 +6,7 @@
 //           suspicious hosts leave the device (never the browsing history).
 //  Tip    : every number you may want to tune is in POLICY below.
 // ════════════════════════════════════════════════════════════════════════════
-const VERSION = "2.0"
+const VERSION = "2.1"
 const DEVICE_LANG = (Device.language() || "en").toLowerCase().substring(0, 2)
 let LANG = DEVICE_LANG === "ar" ? "ar" : "en"
 
