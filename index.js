@@ -2056,14 +2056,18 @@ function buildSummary(D) {
 }
 
 // ───────────────────────── Native UI flow (Scriptable) ─────────────────────────
-async function say(title, msg, buttons, cancelLabel) {
+// Dialogs use ONLY normal actions (never addCancelAction) and pause briefly after each one:
+// newer Scriptable builds drop an alert that is presented right after a cancel-action alert closes.
+async function choose(title, msg, labels) {
   const a = new Alert()
   a.title = title
   a.message = msg
-  ;(buttons || [tr("ok")]).forEach(b => a.addAction(b))
-  if (cancelLabel) a.addCancelAction(cancelLabel)
-  return await a.presentAlert()
+  labels.forEach(l => a.addAction(l))
+  const i = await a.presentAlert()
+  await wait(350)
+  return i
 }
+async function say(title, msg, buttons) { return await choose(title, msg, buttons || [tr("ok")]) }
 function speak(k) { try { Speech.speak(tr(k), { language: LANG === "ar" ? "ar-SA" : "en-US", rate: 0.5 }) } catch (e) {} }
 
 async function pickFiles() {
@@ -2077,14 +2081,9 @@ async function pickFiles() {
     }
     const rows = files.map(f => "• " + f.name + " — " + tr("ft_" + classifyFile(f.content, f.name)))
     const hasNd = files.some(f => classifyFile(f.content, f.name) === "ndjson")
-    const a = new Alert()
-    a.title = tr("filesT")
-    a.message = rows.join("\n") + (hasNd ? "" : "\n\n" + tr("ft_ndjson") + " " + tr("filesMissing"))
-    if (hasNd) a.addAction(tr("startNow"))
-    a.addAction(tr("addMore"))
-    a.addCancelAction(tr("cancel"))
-    const i = await a.presentAlert()
-    if (i === -1) return null
+    const labels = (hasNd ? [tr("startNow")] : []).concat([tr("addMore"), tr("cancel")])
+    const i = await choose(tr("filesT"), rows.join("\n") + (hasNd ? "" : "\n\n" + tr("ft_ndjson") + " " + tr("filesMissing")), labels)
+    if (i === labels.length - 1) return null
     if (hasNd && i === 0) return files
   }
 }
@@ -2096,12 +2095,7 @@ async function askWindow(files) {
     const ts = parseNdjson(nd.content).map(e => tsOf(e.timeStamp)).filter(t => !isNaN(t))
     if (ts.length) { lo = minOf(ts); hi = maxOf(ts) }
   } catch (e) {}
-  const a = new Alert()
-  a.title = tr("winAskT")
-  a.message = tr("winAskM", fmtDT(lo), fmtDT(hi))
-  a.addAction(tr("winEnter"))
-  a.addCancelAction(tr("skip"))
-  if ((await a.presentAlert()) === -1) return null
+  if ((await choose(tr("winAskT"), tr("winAskM", fmtDT(lo), fmtDT(hi)), [tr("winEnter"), tr("skip")])) !== 0) return null
   const dp1 = new DatePicker()
   dp1.initialDate = new Date(isNaN(hi) ? Date.now() : hi - 30 * 60000)
   let s
@@ -2115,8 +2109,8 @@ async function askWindow(files) {
 }
 
 async function askLive() {
-  const i = await say(tr("liveAskT"), tr("liveAskM"), [tr("liveRun")], tr("liveSkip"))
-  if (i === -1) return null
+  const i = await choose(tr("liveAskT"), tr("liveAskM"), [tr("liveRun"), tr("liveSkip")])
+  if (i !== 0) return null
   try { return await runLiveChecks() } catch (e) { return null }
 }
 
@@ -2129,13 +2123,8 @@ async function showReport(D) {
   // present() resolves when the user closes the page; offer export right after
   await wv.present(true)
   while (true) {
-    const a = new Alert()
-    a.title = tr("expT")
-    a.addAction(tr("expCopy"))
-    a.addAction(tr("expShare"))
-    a.addCancelAction(tr("expClose"))
-    const i = await a.presentAlert()
-    if (i === -1) break
+    const i = await choose(tr("expT"), "", [tr("expCopy"), tr("expShare"), tr("expClose")])
+    if (i === 2) break
     if (i === 0) { try { Pasteboard.copyString(summary) } catch (e) {} }
     if (i === 1) {
       try {
@@ -2158,8 +2147,9 @@ async function main() {
     else await say(tr("noNdjsonT"), tr("noNdjsonM"))
     return
   }
-  const win = await askWindow(files)
-  const live = await askLive()
+  let win = null, live = null
+  try { win = await askWindow(files) } catch (e) { win = null }
+  try { live = await askLive() } catch (e) { live = null }
   speak("speak_start")
   const res = await analyzeFiles(files, { win, live }, { onHalf: () => speak("speak_half"), onProbe: () => speak("speak_probe") })
   if (!res.ok) { await say(tr("invT"), res.key ? tr(res.key) : tr("noNdjsonM")); return }
